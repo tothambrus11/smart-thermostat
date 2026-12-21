@@ -76,6 +76,22 @@ pub struct Emulator {
     /// How long one detent takes when turning the knob.
     pub detent_ns: u64,
     boots: u32,
+    /// When knob turns queued by [`Emulator::queue_rotate`] end.
+    rotation_busy_until_ns: u64,
+    /// When each button was last pressed by [`Emulator::queue_down`]
+    /// (Select, Mode).
+    queued_press_ns: [u64; 2],
+}
+
+/// The shortest press [`Emulator::queue_up`] makes: a finger cannot press
+/// a button for less, and a key tap on the web page sends both at once.
+pub const MIN_PRESS_MS: u64 = 60;
+
+fn button_index(button: Button) -> usize {
+    match button {
+        Button::Select => 0,
+        Button::Mode => 1,
+    }
 }
 
 impl Emulator {
@@ -94,6 +110,8 @@ impl Emulator {
             poll_cost_ns: 500_000,
             detent_ns: 80 * MS,
             boots: 0,
+            rotation_busy_until_ns: 0,
+            queued_press_ns: [0; 2],
         };
         emu.boot();
         emu
@@ -133,11 +151,26 @@ impl Emulator {
     /// its battery and the flash keeps its contents; everything else
     /// starts over.
     pub fn power_cycle(&mut self, off_ms: u64) {
+        self.power_off();
+        self.hw.borrow_mut().advance(off_ms * MS);
+        self.power_on();
+    }
+
+    /// Cuts the power: the firmware stops, the relay drops out and the
+    /// display goes dark. Time still passes with [`Emulator::step`].
+    pub fn power_off(&mut self) {
         self.firmware = None;
+        self.hw.borrow_mut().power_off();
+    }
+
+    /// Restores the power after [`Emulator::power_off`]: the chips reset
+    /// (the clock keeps time on its battery) and the firmware boots.
+    pub fn power_on(&mut self) {
+        if self.is_powered() {
+            return;
+        }
         {
             let mut hw = self.hw.borrow_mut();
-            hw.power_off();
-            hw.advance(off_ms * MS);
             let now = hw.now_ns;
             let seed = self.options.seed.wrapping_add(self.boots);
             hw.display.power_cycle(seed);
@@ -147,6 +180,10 @@ impl Emulator {
         }
         self.flash.restore_power();
         self.boot();
+    }
+
+    pub fn is_powered(&self) -> bool {
+        self.firmware.is_some()
     }
 
     pub fn boots(&self) -> u32 {
@@ -183,7 +220,9 @@ impl Emulator {
 
     /// One main-loop iteration.
     pub fn step(&mut self) {
-        self.firmware_mut().poll();
+        if let Some(firmware) = self.firmware.as_mut() {
+            firmware.poll();
+        }
         self.hw.borrow_mut().advance(self.poll_cost_ns);
     }
 
@@ -253,6 +292,33 @@ impl Emulator {
         let start = self.now_ns() + MS;
         self.hw.borrow_mut().panel.rotate(detents, start, 12 * MS);
         self.settle(150);
+    }
+
+    /// Presses `button` without running the firmware (for interactive use).
+    pub fn queue_down(&mut self, button: Button) {
+        let start = self.now_ns() + MS;
+        self.queued_press_ns[button_index(button)] = start;
+        self.hw.borrow_mut().panel.push_down(button, start);
+    }
+
+    /// Releases `button` without running the firmware, at least
+    /// [`MIN_PRESS_MS`] after [`Emulator::queue_down`] pressed it.
+    pub fn queue_up(&mut self, button: Button) {
+        let pressed = self.queued_press_ns[button_index(button)];
+        let start = (self.now_ns() + MS).max(pressed + MIN_PRESS_MS * MS);
+        self.hw.borrow_mut().panel.release(button, start);
+    }
+
+    /// Queues knob turns after any still in progress, `detent_ms` apart,
+    /// without running the firmware.
+    pub fn queue_rotate(&mut self, detents: i32, detent_ms: u64) {
+        let start = (self.now_ns() + MS).max(self.rotation_busy_until_ns);
+        let end = self
+            .hw
+            .borrow_mut()
+            .panel
+            .rotate(detents, start, detent_ms * MS);
+        self.rotation_busy_until_ns = end;
     }
 
     /// What the display shows now.

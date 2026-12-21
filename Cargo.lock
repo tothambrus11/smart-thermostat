@@ -55,3 +55,15 @@ dependencies = [
 [[package]]
 name = "thermo-gfx"
 version = "2.0.0"
+
+[[package]]
+name = "thermo-sim"
+version = "2.0.0"
+dependencies = [
+ "thermo-app",
+ "thermo-core",
+ "thermo-drivers",
+ "thermo-emulator",
+ "thermo-firmware",
+ "thermo-gfx",
+]

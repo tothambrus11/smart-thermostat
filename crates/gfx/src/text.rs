@@ -71,8 +71,15 @@ pub fn draw_text_in<C: Canvas + ?Sized>(
     } else {
         align
     };
+    // A glyph may start left of its pen position (the "V" of some fonts):
+    // move the text right by that much, so the box does not clip its ink.
+    let left_bearing = text
+        .chars()
+        .next()
+        .and_then(|ch| font.glyph_or_fallback(ch))
+        .map_or(0, |g| (-(g.x_offset as i32)).max(0));
     let x = match align {
-        Align::Left => area.x,
+        Align::Left => area.x + left_bearing,
         Align::Center => area.x + (area.width - width) / 2,
         Align::Right => area.right() - width,
     };
@@ -219,6 +226,33 @@ mod tests {
             }
             assert!(f.lit_pixels() > 0);
         }
+    }
+
+    #[test]
+    fn left_aligned_text_keeps_ink_left_of_the_pen() {
+        // MEDIUM's "V" starts a column left of its pen position.
+        assert!(fonts::MEDIUM.glyph('V').unwrap().x_offset < 0);
+        let area = Rect::new(2, 0, 80, 12);
+        let mut clipped = Frame::new();
+        draw_text_in(
+            &mut clipped,
+            &fonts::MEDIUM,
+            area,
+            "Version",
+            Align::Left,
+            Color::On,
+        );
+        let mut free = Frame::new();
+        draw_text(
+            &mut free,
+            &fonts::MEDIUM,
+            Point::new(5, 0),
+            "Version",
+            Color::On,
+        );
+        assert_eq!(clipped.lit_pixels(), free.lit_pixels());
+        let leftmost = (0..128).find(|&x| (0..12).any(|y| clipped.pixel(x, y)));
+        assert_eq!(leftmost, Some(2));
     }
 
     #[test]

@@ -233,6 +233,8 @@ fn information_page() {
     let mut emu = booted();
     open_menu(&mut emu, "Information");
     emu.click(Select);
+    // "V" reaches left of its pen position; the row must not clip it.
+    emu.expect_text("Version");
     emu.expect_text("2.0.0");
     emu.expect_text("Uptime");
     emu.rotate(4);
