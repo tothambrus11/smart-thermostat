@@ -24,6 +24,18 @@ const MAX_SLICE_MS: u64 = 50;
 const FRAME_INTERVAL: Duration = Duration::from_millis(40);
 const STATE_INTERVAL: Duration = Duration::from_millis(500);
 
+/// Simulated time one pass of the firmware's main loop takes. The real
+/// loop is faster, but 1 ms keeps the knob and buttons exact; when the
+/// simulation runs faster than real time, coarser steps keep it affordable
+/// (in the browser's VM, 1 ms steps manage about 10 times real time).
+fn poll_cost_ns(speed: f64) -> u64 {
+    if speed > 2.0 {
+        5_000_000
+    } else {
+        1_000_000
+    }
+}
+
 struct Args {
     options: Options,
     speed: f64,
@@ -94,7 +106,10 @@ fn apply(
         Command::Rotate(n, ms) => emu.queue_rotate(n, ms),
         Command::Room(t) => emu.set_room(t),
         Command::Outside(t) => emu.set_outside(t),
-        Command::Speed(x) => session.speed = x,
+        Command::Speed(x) => {
+            session.speed = x;
+            emu.poll_cost_ns = poll_cost_ns(x);
+        }
         Command::Sensor(f) => emu.hardware_mut().sensor.fault = f,
         Command::ClockConnected(c) => emu.hardware_mut().rtc.connected = c,
         Command::ClockLose => emu.hardware_mut().rtc.lose_time(),
@@ -182,7 +197,7 @@ fn main() {
         power_on_at_ms: None,
     };
     let mut emu = Emulator::new(args.options);
-    emu.poll_cost_ns = 1_000_000;
+    emu.poll_cost_ns = poll_cost_ns(session.speed);
     let input = spawn_reader();
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());

@@ -143,7 +143,7 @@ describe('browser emulator', () => {
     });
 
     test('a cold room turns the heating on', async () => {
-        await page.check('input[name=speed][value="60"]');
+        await page.check('input[name=speed][value="10"]');
         await page.locator('#room').fill('17');
         await page.locator('#room').dispatchEvent('change');
         await until('the relay', async () => (await state()).relay === '1', 60_000);
