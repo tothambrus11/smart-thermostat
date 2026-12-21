@@ -30,6 +30,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "thermo-emulator"
+version = "2.0.0"
+dependencies = [
+ "embedded-hal",
+ "thermo-app",
+ "thermo-core",
+ "thermo-drivers",
+ "thermo-firmware",
+ "thermo-gfx",
+]
+
+[[package]]
 name = "thermo-firmware"
 version = "2.0.0"
 dependencies = [

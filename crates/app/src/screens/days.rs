@@ -23,13 +23,17 @@ pub struct DaysEditor {
 
 impl DaysEditor {
     pub fn new(index: usize, days: WeekdaySet) -> DaysEditor {
-        DaysEditor { index, days, cursor: 0 }
+        DaysEditor {
+            index,
+            days,
+            cursor: 0,
+        }
     }
 
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         match gesture {
-            Gesture::Turn(steps) => {
-                self.cursor = (self.cursor as i32 + steps).clamp(0, OK as i32) as usize;
+            Gesture::Turn(turn) => {
+                self.cursor = (self.cursor as i32 + turn.steps).clamp(0, OK as i32) as usize;
                 Nav::Stay
             }
             Gesture::Click(Button::Select) if self.cursor == OK => {
@@ -37,7 +41,8 @@ impl DaysEditor {
                     model.show_toast("Pick at least one day");
                     return Nav::Stay;
                 }
-                let unchanged = model.thermostat.schedule().get(self.index).map(|x| x.days) == Some(self.days);
+                let unchanged =
+                    model.thermostat.schedule().get(self.index).map(|x| x.days) == Some(self.days);
                 if !unchanged {
                     if let Some(x) = model.thermostat.schedule_mut().get_mut(self.index) {
                         x.days = self.days;
@@ -49,7 +54,8 @@ impl DaysEditor {
                 self.days = self.days.toggled(Weekday::from_index(self.cursor as u8));
                 Nav::Stay
             }
-            Gesture::Click(Button::Mode) | Gesture::LongPress(Button::Mode) => Nav::Pop(1),
+            Gesture::Click(Button::Mode) => Nav::Pop(1),
+            Gesture::LongPress(Button::Mode) => Nav::Home,
             Gesture::LongPress(Button::Select) => Nav::Stay,
         }
     }
@@ -74,13 +80,30 @@ impl DaysEditor {
             if self.cursor == i as usize {
                 // A caret under the selected day.
                 let cx = r.x + BOX / 2;
-                draw::fill_triangle(f, Point::new(cx, y + BOX + 2), Point::new(cx - 3, y + BOX + 5), Point::new(cx + 3, y + BOX + 5), Color::On);
+                draw::fill_triangle(
+                    f,
+                    Point::new(cx, y + BOX + 2),
+                    Point::new(cx - 3, y + BOX + 5),
+                    Point::new(cx + 3, y + BOX + 5),
+                    Color::On,
+                );
             }
         }
         let ok = Rect::new(WIDTH - 34, 40, 32, 14);
         widgets::button(f, ok, "OK", self.cursor == OK);
-        let name = if self.cursor < OK { Weekday::from_index(self.cursor as u8).short_name() } else { "" };
-        draw_text_in(f, &MEDIUM_BOLD, Rect::new(2, 40, 40, 14), name, Align::Left, Color::On);
+        let name = if self.cursor < OK {
+            Weekday::from_index(self.cursor as u8).short_name()
+        } else {
+            ""
+        };
+        draw_text_in(
+            f,
+            &MEDIUM_BOLD,
+            Rect::new(2, 40, 40, 14),
+            name,
+            Align::Left,
+            Color::On,
+        );
         widgets::hint(f, "Press: on/off");
     }
 }

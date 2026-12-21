@@ -25,5 +25,5 @@ pub mod screens;
 pub mod widgets;
 
 pub use app::{App, CONTRAST_LEVELS, DIMMED_CONTRAST, IDLE_MS, STACK_DEPTH};
-pub use input::{Button, Gesture, Input};
+pub use input::{Button, Gesture, Input, Turn};
 pub use model::{ClockHealth, Environment, HardwareStatus, Model, SensorHealth, Stats};

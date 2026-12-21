@@ -14,14 +14,24 @@ pub enum Align {
 
 /// Draws one character with the top of its line at `at`; returns its advance.
 /// Only set glyph pixels are drawn (transparent background).
-pub fn draw_char<C: Canvas + ?Sized>(c: &mut C, font: &Font, at: Point, ch: char, color: Color) -> i32 {
+pub fn draw_char<C: Canvas + ?Sized>(
+    c: &mut C,
+    font: &Font,
+    at: Point,
+    ch: char,
+    color: Color,
+) -> i32 {
     let Some(glyph) = font.glyph_or_fallback(ch) else {
         return 0;
     };
     for col in 0..glyph.width as u32 {
         for row in 0..font.height as u32 {
             if font.glyph_pixel(glyph, col, row) {
-                c.set_pixel(at.x + glyph.x_offset as i32 + col as i32, at.y + row as i32, color);
+                c.set_pixel(
+                    at.x + glyph.x_offset as i32 + col as i32,
+                    at.y + row as i32,
+                    color,
+                );
             }
         }
     }
@@ -30,7 +40,13 @@ pub fn draw_char<C: Canvas + ?Sized>(c: &mut C, font: &Font, at: Point, ch: char
 
 /// Draws `text` with the top-left of its first line at `at`; returns the x
 /// coordinate after the last character.
-pub fn draw_text<C: Canvas + ?Sized>(c: &mut C, font: &Font, at: Point, text: &str, color: Color) -> i32 {
+pub fn draw_text<C: Canvas + ?Sized>(
+    c: &mut C,
+    font: &Font,
+    at: Point,
+    text: &str,
+    color: Color,
+) -> i32 {
     let mut x = at.x;
     for ch in text.chars() {
         x += draw_char(c, font, Point::new(x, at.y), ch, color);
@@ -40,10 +56,21 @@ pub fn draw_text<C: Canvas + ?Sized>(c: &mut C, font: &Font, at: Point, text: &s
 
 /// Draws `text` aligned horizontally inside `area` and centered vertically.
 /// Text wider than the box is clipped to it.
-pub fn draw_text_in<C: Canvas + ?Sized>(c: &mut C, font: &Font, area: Rect, text: &str, align: Align, color: Color) {
+pub fn draw_text_in<C: Canvas + ?Sized>(
+    c: &mut C,
+    font: &Font,
+    area: Rect,
+    text: &str,
+    align: Align,
+    color: Color,
+) {
     let width = font.text_width(text);
     // Text too wide for the box starts at its left edge and is cut on the right.
-    let align = if width > area.width { Align::Left } else { align };
+    let align = if width > area.width {
+        Align::Left
+    } else {
+        align
+    };
     let x = match align {
         Align::Left => area.x,
         Align::Center => area.x + (area.width - width) / 2,
@@ -78,7 +105,10 @@ pub struct TextBuf<const N: usize> {
 
 impl<const N: usize> TextBuf<N> {
     pub const fn new() -> Self {
-        TextBuf { bytes: [0; N], len: 0 }
+        TextBuf {
+            bytes: [0; N],
+            len: 0,
+        }
     }
 
     pub fn as_str(&self) -> &str {
@@ -169,11 +199,21 @@ mod tests {
         for align in [Align::Left, Align::Center, Align::Right] {
             let mut f = Frame::new();
             let area = Rect::new(10, 10, 40, 14);
-            draw_text_in(&mut f, &fonts::MEDIUM, area, "Much too long to fit", align, Color::On);
+            draw_text_in(
+                &mut f,
+                &fonts::MEDIUM,
+                area,
+                "Much too long to fit",
+                align,
+                Color::On,
+            );
             for y in 0..64 {
                 for x in 0..128 {
                     if f.pixel(x, y) {
-                        assert!(area.contains(Point::new(x, y)), "{align:?} leaked at {x},{y}");
+                        assert!(
+                            area.contains(Point::new(x, y)),
+                            "{align:?} leaked at {x},{y}"
+                        );
                     }
                 }
             }
@@ -184,8 +224,18 @@ mod tests {
     #[test]
     fn right_alignment_ends_at_the_right_edge() {
         let mut f = Frame::new();
-        draw_text_in(&mut f, &fonts::MEDIUM, Rect::new(0, 0, 100, 12), "8", Align::Right, Color::On);
-        let rightmost = (0..128).rev().find(|&x| (0..12).any(|y| f.pixel(x, y))).unwrap();
+        draw_text_in(
+            &mut f,
+            &fonts::MEDIUM,
+            Rect::new(0, 0, 100, 12),
+            "8",
+            Align::Right,
+            Color::On,
+        );
+        let rightmost = (0..128)
+            .rev()
+            .find(|&x| (0..12).any(|y| f.pixel(x, y)))
+            .unwrap();
         assert!((95..100).contains(&rightmost), "{rightmost}");
     }
 

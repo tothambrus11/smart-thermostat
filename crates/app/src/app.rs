@@ -73,7 +73,10 @@ impl App {
         self.model.hardware = env.hardware;
 
         let now = self.model.now_ms;
-        let status = self.model.thermostat.update(now, self.model.clock, env.room);
+        let status = self
+            .model
+            .thermostat
+            .update(now, self.model.clock, env.room);
         if was_heating {
             self.model.stats.heating_ms += elapsed;
         }
@@ -86,7 +89,10 @@ impl App {
                 self.dispatch(gesture);
             }
         }
-        let tick = Tick { now_ms: now, mode_held_ms: self.gestures.held_ms(Button::Mode, now) };
+        let tick = Tick {
+            now_ms: now,
+            mode_held_ms: self.gestures.held_ms(Button::Mode, now),
+        };
         let nav = self.stack[self.depth - 1].tick(tick, &mut self.model);
         self.navigate(nav);
 
@@ -169,7 +175,10 @@ impl App {
         if self.dimmed {
             return DIMMED_CONTRAST;
         }
-        let level = self.screen().brightness_preview().unwrap_or(self.model.thermostat.settings().brightness);
+        let level = self
+            .screen()
+            .brightness_preview()
+            .unwrap_or(self.model.thermostat.settings().brightness);
         CONTRAST_LEVELS[(level.clamp(1, BRIGHTNESS_LEVELS) - 1) as usize]
     }
 

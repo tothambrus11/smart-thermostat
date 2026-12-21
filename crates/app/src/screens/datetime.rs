@@ -59,7 +59,11 @@ impl DateTimeEditor {
             EditTarget::IntervalStart(i) | EditTarget::IntervalEnd(i) => {
                 let x = model.thermostat.schedule().get(i)?;
                 let start = matches!(target, EditTarget::IntervalStart(_));
-                let (date, time) = if start { (x.start_date, x.start) } else { (x.end_date, x.end) };
+                let (date, time) = if start {
+                    (x.start_date, x.start)
+                } else {
+                    (x.end_date, x.end)
+                };
                 (x.repeat == Repeat::Once, date, time)
             }
         };
@@ -102,7 +106,8 @@ impl DateTimeEditor {
         }
         match self.part() {
             Part::Year => {
-                self.year = (self.year as i32 + steps).clamp(MIN_YEAR as i32, MAX_YEAR as i32) as u16;
+                self.year =
+                    (self.year as i32 + steps).clamp(MIN_YEAR as i32, MAX_YEAR as i32) as u16;
             }
             Part::Month => self.month = wrap(self.month as i32, steps, 1, 12) as u8,
             Part::Day => {
@@ -118,7 +123,13 @@ impl DateTimeEditor {
 
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         match gesture {
-            Gesture::Turn(steps) => {
+            Gesture::Turn(turn) => {
+                // Minutes have the widest range: spinning speeds them up.
+                let steps = if self.part() == Part::Minute {
+                    turn.accelerated()
+                } else {
+                    turn.steps
+                };
                 self.turn(steps);
                 Nav::Stay
             }
@@ -138,7 +149,7 @@ impl DateTimeEditor {
                     Nav::Stay
                 }
             }
-            Gesture::LongPress(Button::Mode) => Nav::Pop(1),
+            Gesture::LongPress(Button::Mode) => Nav::Home,
             Gesture::LongPress(Button::Select) => Nav::Stay,
         }
     }
@@ -207,7 +218,11 @@ impl DateTimeEditor {
         // highlighted.
         let mut draw_part = |f: &mut Frame, r: Rect, p: Part, value: u32, digits: usize| {
             buf.clear();
-            let _ = if digits == 4 { write!(buf, "{value:04}") } else { write!(buf, "{value:02}") };
+            let _ = if digits == 4 {
+                write!(buf, "{value:04}")
+            } else {
+                write!(buf, "{value:02}")
+            };
             widgets::field(f, &MEDIUM_BOLD, r, buf.as_str(), p == part);
         };
         let time_y = if self.with_date { 36 } else { 24 };
@@ -216,14 +231,38 @@ impl DateTimeEditor {
             let x0 = (WIDTH - 84) / 2;
             draw_part(f, Rect::new(x0, y, 32, 14), Part::Year, self.year as u32, 4);
             separator(f, x0 + 32, y, "-");
-            draw_part(f, Rect::new(x0 + 38, y, 20, 14), Part::Month, self.month as u32, 2);
+            draw_part(
+                f,
+                Rect::new(x0 + 38, y, 20, 14),
+                Part::Month,
+                self.month as u32,
+                2,
+            );
             separator(f, x0 + 58, y, "-");
-            draw_part(f, Rect::new(x0 + 64, y, 20, 14), Part::Day, self.day as u32, 2);
+            draw_part(
+                f,
+                Rect::new(x0 + 64, y, 20, 14),
+                Part::Day,
+                self.day as u32,
+                2,
+            );
         }
         let x0 = (WIDTH - 46) / 2;
-        draw_part(f, Rect::new(x0, time_y, 20, 14), Part::Hour, self.hour as u32, 2);
+        draw_part(
+            f,
+            Rect::new(x0, time_y, 20, 14),
+            Part::Hour,
+            self.hour as u32,
+            2,
+        );
         separator(f, x0 + 20, time_y, ":");
-        draw_part(f, Rect::new(x0 + 26, time_y, 20, 14), Part::Minute, self.minute as u32, 2);
+        draw_part(
+            f,
+            Rect::new(x0 + 26, time_y, 20, 14),
+            Part::Minute,
+            self.minute as u32,
+            2,
+        );
 
         if self.with_date {
             let mut day = Text::new();
@@ -238,7 +277,14 @@ impl DateTimeEditor {
             );
         }
         let last = self.cursor + 1 == self.parts().len();
-        widgets::hint(f, if last { "Turn: change  Press: save" } else { "Turn: change  Press: next" });
+        widgets::hint(
+            f,
+            if last {
+                "Knob: change  Press: save"
+            } else {
+                "Knob: change  Press: next"
+            },
+        );
     }
 }
 

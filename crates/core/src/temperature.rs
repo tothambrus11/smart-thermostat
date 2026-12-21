@@ -24,7 +24,11 @@ impl Temperature {
     /// becomes zero; callers should validate sensor values first.
     pub fn from_celsius_f32(celsius: f32) -> Temperature {
         let centi = celsius * 100.0;
-        let rounded = if centi >= 0.0 { centi + 0.5 } else { centi - 0.5 };
+        let rounded = if centi >= 0.0 {
+            centi + 0.5
+        } else {
+            centi - 0.5
+        };
         // `as` saturates and maps NaN to 0.
         Temperature(rounded as i16)
     }
@@ -63,7 +67,13 @@ impl Temperature {
 
     /// `self + steps * step`, clamped to [`min`, `max`].
     #[must_use]
-    pub fn stepped(self, steps: i32, step: Temperature, min: Temperature, max: Temperature) -> Temperature {
+    pub fn stepped(
+        self,
+        steps: i32,
+        step: Temperature,
+        min: Temperature,
+        max: Temperature,
+    ) -> Temperature {
         let raw = (self.0 as i32).saturating_add(steps.saturating_mul(step.0 as i32));
         Temperature(raw.clamp(min.0 as i32, max.0 as i32) as i16)
     }
@@ -102,10 +112,22 @@ mod tests {
 
     #[test]
     fn float_conversion_rounds_and_saturates() {
-        assert_eq!(Temperature::from_celsius_f32(21.004), Temperature::from_centi(2100));
-        assert_eq!(Temperature::from_celsius_f32(21.005), Temperature::from_centi(2101));
-        assert_eq!(Temperature::from_celsius_f32(-1.006), Temperature::from_centi(-101));
-        assert_eq!(Temperature::from_celsius_f32(1e9), Temperature::from_centi(i16::MAX));
+        assert_eq!(
+            Temperature::from_celsius_f32(21.004),
+            Temperature::from_centi(2100)
+        );
+        assert_eq!(
+            Temperature::from_celsius_f32(21.005),
+            Temperature::from_centi(2101)
+        );
+        assert_eq!(
+            Temperature::from_celsius_f32(-1.006),
+            Temperature::from_centi(-101)
+        );
+        assert_eq!(
+            Temperature::from_celsius_f32(1e9),
+            Temperature::from_centi(i16::MAX)
+        );
         assert_eq!(Temperature::from_celsius_f32(f32::NAN), Temperature::ZERO);
     }
 
@@ -118,12 +140,18 @@ mod tests {
         assert_eq!(t.stepped(3, step, min, max), Temperature::from_deci(218));
         assert_eq!(t.stepped(-1000, step, min, max), min);
         assert_eq!(t.stepped(i32::MAX, step, min, max), max);
-        assert_eq!(Temperature::from_deci(i16::MAX), Temperature::from_centi(i16::MAX));
+        assert_eq!(
+            Temperature::from_deci(i16::MAX),
+            Temperature::from_centi(i16::MAX)
+        );
     }
 
     #[test]
     fn rounding_to_tenths() {
-        assert_eq!(Temperature::from_centi(2149).round_to_deci(), Temperature::from_centi(2150));
+        assert_eq!(
+            Temperature::from_centi(2149).round_to_deci(),
+            Temperature::from_centi(2150)
+        );
         assert_eq!(Temperature::from_centi(-2149).deci_rounded(), -215);
     }
 }

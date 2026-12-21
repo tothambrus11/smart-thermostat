@@ -124,8 +124,22 @@ impl Interval {
         start_date: Date,
         end_date: Date,
     ) -> Interval {
-        let repeat = if kind == IntervalKind::Night { Repeat::Daily } else { repeat };
-        Interval { kind, enabled, temperature, repeat, start, end, days, start_date, end_date }
+        let repeat = if kind == IntervalKind::Night {
+            Repeat::Daily
+        } else {
+            repeat
+        };
+        Interval {
+            kind,
+            enabled,
+            temperature,
+            repeat,
+            start,
+            end,
+            days,
+            start_date,
+            end_date,
+        }
     }
 
     pub const fn kind(&self) -> IntervalKind {
@@ -169,7 +183,11 @@ impl Interval {
                 // The part of a midnight-crossing window after midnight
                 // belongs to the previous day.
                 let crosses_midnight = self.end <= self.start && self.start != self.end;
-                let day = if crosses_midnight && t < self.end { now.weekday().previous() } else { now.weekday() };
+                let day = if crosses_midnight && t < self.end {
+                    now.weekday().previous()
+                } else {
+                    now.weekday()
+                };
                 self.days.contains(day)
             }
             Repeat::Once => self.start_moment() <= now && now < self.end_moment(),
@@ -220,12 +238,16 @@ impl Schedule {
     /// Builds a schedule from intervals in priority order; `None` unless
     /// there is exactly one night interval and at most [`MAX_INTERVALS`].
     pub fn from_intervals(intervals: &[Interval]) -> Option<Schedule> {
-        if intervals.len() > MAX_INTERVALS || intervals.iter().filter(|i| i.is_night()).count() != 1 {
+        if intervals.len() > MAX_INTERVALS || intervals.iter().filter(|i| i.is_night()).count() != 1
+        {
             return None;
         }
         let mut items = [Interval::night(); MAX_INTERVALS];
         items[..intervals.len()].copy_from_slice(intervals);
-        Some(Schedule { items, len: intervals.len() })
+        Some(Schedule {
+            items,
+            len: intervals.len(),
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -259,7 +281,10 @@ impl Schedule {
 
     /// Position of the night interval.
     pub fn night_index(&self) -> usize {
-        self.as_slice().iter().position(Interval::is_night).unwrap_or(0)
+        self.as_slice()
+            .iter()
+            .position(Interval::is_night)
+            .unwrap_or(0)
     }
 
     pub fn night(&self) -> &Interval {
@@ -327,7 +352,6 @@ impl Schedule {
             }
         })
     }
-
 }
 
 #[cfg(test)]
@@ -370,8 +394,14 @@ mod tests {
         i.days = WeekdaySet::EMPTY.with(Weekday::Friday, true);
         // 2026-12-25 is a Friday.
         assert!(i.covers(at(2026, 12, 25, 23, 0)));
-        assert!(i.covers(at(2026, 12, 26, 1, 0)), "Saturday 01:00 continues Friday night");
-        assert!(!i.covers(at(2026, 12, 25, 1, 0)), "Friday 01:00 belongs to Thursday");
+        assert!(
+            i.covers(at(2026, 12, 26, 1, 0)),
+            "Saturday 01:00 continues Friday night"
+        );
+        assert!(
+            !i.covers(at(2026, 12, 25, 1, 0)),
+            "Friday 01:00 belongs to Thursday"
+        );
         assert!(!i.covers(at(2026, 12, 26, 23, 0)));
     }
 

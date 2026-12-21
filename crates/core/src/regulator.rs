@@ -19,7 +19,11 @@ pub struct RegulatorConfig {
 
 impl Default for RegulatorConfig {
     fn default() -> Self {
-        RegulatorConfig { hysteresis: Temperature::from_centi(30), min_on_ms: 60_000, min_off_ms: 120_000 }
+        RegulatorConfig {
+            hysteresis: Temperature::from_centi(30),
+            min_on_ms: 60_000,
+            min_off_ms: 120_000,
+        }
     }
 }
 
@@ -39,7 +43,7 @@ pub struct RegulatorOutput {
 /// changes, the band is re-entered from a fresh decision (heat if below the
 /// new target), so turning the set point up reacts at once, as in the
 /// original firmware.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Regulator {
     relay: bool,
     demand: bool,
@@ -47,9 +51,23 @@ pub struct Regulator {
     last_target: Option<Temperature>,
 }
 
+impl Default for Regulator {
+    fn default() -> Self {
+        Regulator::new()
+    }
+}
+
 impl Regulator {
+    /// A regulator that has just powered up. Power-up counts as switching
+    /// the relay off at time 0, so the minimum off time also protects the
+    /// boiler from a device that keeps rebooting.
     pub const fn new() -> Regulator {
-        Regulator { relay: false, demand: false, last_switch_ms: None, last_target: None }
+        Regulator {
+            relay: false,
+            demand: false,
+            last_switch_ms: Some(0),
+            last_target: None,
+        }
     }
 
     pub const fn relay(&self) -> bool {
@@ -83,7 +101,11 @@ impl Regulator {
             temp <= target.saturating_sub(config.hysteresis)
         };
         if self.demand != self.relay {
-            let min_ms = if self.relay { config.min_on_ms } else { config.min_off_ms };
+            let min_ms = if self.relay {
+                config.min_on_ms
+            } else {
+                config.min_off_ms
+            };
             let allowed = match self.last_switch_ms {
                 None => true,
                 Some(at) => now_ms.saturating_sub(at) >= min_ms as u64,
@@ -101,7 +123,10 @@ impl Regulator {
     }
 
     fn output(&self) -> RegulatorOutput {
-        RegulatorOutput { relay: self.relay, demand: self.demand }
+        RegulatorOutput {
+            relay: self.relay,
+            demand: self.demand,
+        }
     }
 }
 
@@ -116,7 +141,11 @@ mod tests {
         Temperature::from_deci(deci)
     }
     fn instant() -> RegulatorConfig {
-        RegulatorConfig { hysteresis: Temperature::from_deci(5), min_on_ms: 0, min_off_ms: 0 }
+        RegulatorConfig {
+            hysteresis: Temperature::from_deci(5),
+            min_on_ms: 0,
+            min_off_ms: 0,
+        }
     }
 
     #[test]
@@ -124,10 +153,22 @@ mod tests {
         let cfg = instant();
         let mut r = Regulator::new();
         assert!(r.update(0, c(200), target(210), &cfg).relay);
-        assert!(r.update(1, c(214), target(210), &cfg).relay, "keeps heating inside the band");
-        assert!(!r.update(2, c(215), target(210), &cfg).relay, "stops at target + hysteresis");
-        assert!(!r.update(3, c(206), target(210), &cfg).relay, "stays off inside the band");
-        assert!(r.update(4, c(205), target(210), &cfg).relay, "restarts at target - hysteresis");
+        assert!(
+            r.update(1, c(214), target(210), &cfg).relay,
+            "keeps heating inside the band"
+        );
+        assert!(
+            !r.update(2, c(215), target(210), &cfg).relay,
+            "stops at target + hysteresis"
+        );
+        assert!(
+            !r.update(3, c(206), target(210), &cfg).relay,
+            "stays off inside the band"
+        );
+        assert!(
+            r.update(4, c(205), target(210), &cfg).relay,
+            "restarts at target - hysteresis"
+        );
     }
 
     #[test]
@@ -136,35 +177,62 @@ mod tests {
         let mut r = Regulator::new();
         r.update(0, c(212), target(210), &cfg);
         assert!(!r.relay());
-        assert!(r.update(1, c(212), target(215), &cfg).relay, "raising the target heats at once");
-        assert!(!r.update(2, c(212), target(205), &cfg).relay, "lowering it stops at once");
+        assert!(
+            r.update(1, c(212), target(215), &cfg).relay,
+            "raising the target heats at once"
+        );
+        assert!(
+            !r.update(2, c(212), target(205), &cfg).relay,
+            "lowering it stops at once"
+        );
     }
 
     #[test]
     fn sensor_failure_turns_heating_off_immediately() {
-        let cfg = RegulatorConfig { min_on_ms: 1_000_000, ..instant() };
+        let cfg = RegulatorConfig {
+            min_on_ms: 1_000_000,
+            ..instant()
+        };
         let mut r = Regulator::new();
         assert!(r.update(0, c(150), target(210), &cfg).relay);
         let out = r.update(1, None, target(210), &cfg);
         assert!(!out.relay && !out.demand);
-        assert!(r.update(2, c(150), target(210), &cfg).relay, "recovers when readings return");
+        assert!(
+            r.update(2, c(150), target(210), &cfg).relay,
+            "recovers when readings return"
+        );
     }
 
     #[test]
     fn minimum_off_time_delays_restart() {
-        let cfg = RegulatorConfig { min_off_ms: 1000, min_on_ms: 0, ..instant() };
+        let cfg = RegulatorConfig {
+            min_off_ms: 1000,
+            min_on_ms: 0,
+            ..instant()
+        };
         let mut r = Regulator::new();
-        assert!(r.update(0, c(200), target(210), &cfg).relay, "first start is immediate");
-        assert!(!r.update(10, c(220), target(210), &cfg).relay);
-        let held = r.update(20, c(200), target(210), &cfg);
-        assert!(held.demand && !held.relay, "demand is visible while held back");
-        assert!(!r.update(1009, c(200), target(210), &cfg).relay);
-        assert!(r.update(1010, c(200), target(210), &cfg).relay);
+        assert!(
+            !r.update(0, c(200), target(210), &cfg).relay,
+            "power-up counts as switching off"
+        );
+        assert!(r.update(1000, c(200), target(210), &cfg).relay);
+        assert!(!r.update(1010, c(220), target(210), &cfg).relay);
+        let held = r.update(1020, c(200), target(210), &cfg);
+        assert!(
+            held.demand && !held.relay,
+            "demand is visible while held back"
+        );
+        assert!(!r.update(2009, c(200), target(210), &cfg).relay);
+        assert!(r.update(2010, c(200), target(210), &cfg).relay);
     }
 
     #[test]
     fn minimum_on_time_delays_stop() {
-        let cfg = RegulatorConfig { min_on_ms: 500, min_off_ms: 0, ..instant() };
+        let cfg = RegulatorConfig {
+            min_on_ms: 500,
+            min_off_ms: 0,
+            ..instant()
+        };
         let mut r = Regulator::new();
         r.update(0, c(200), target(210), &cfg);
         assert!(r.update(100, c(230), target(210), &cfg).relay);
@@ -173,9 +241,22 @@ mod tests {
 
     #[test]
     fn extreme_values_do_not_overflow() {
-        let cfg = RegulatorConfig { hysteresis: Temperature::from_centi(i16::MAX), ..instant() };
+        let cfg = RegulatorConfig {
+            hysteresis: Temperature::from_centi(i16::MAX),
+            ..instant()
+        };
         let mut r = Regulator::new();
-        r.update(0, Some(Temperature::from_centi(i16::MIN)), Temperature::from_centi(i16::MAX), &cfg);
-        r.update(u64::MAX, Some(Temperature::from_centi(i16::MAX)), Temperature::from_centi(i16::MAX), &cfg);
+        r.update(
+            0,
+            Some(Temperature::from_centi(i16::MIN)),
+            Temperature::from_centi(i16::MAX),
+            &cfg,
+        );
+        r.update(
+            u64::MAX,
+            Some(Temperature::from_centi(i16::MAX)),
+            Temperature::from_centi(i16::MAX),
+            &cfg,
+        );
     }
 }

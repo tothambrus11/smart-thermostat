@@ -61,7 +61,13 @@ pub fn short_date(d: Date) -> Text {
 /// "Mon 07:05".
 pub fn weekday_time(t: DateTime) -> Text {
     let mut s = Text::new();
-    let _ = write!(s, "{} {:02}:{:02}", t.weekday().short_name(), t.hour(), t.minute());
+    let _ = write!(
+        s,
+        "{} {:02}:{:02}",
+        t.weekday().short_name(),
+        t.hour(),
+        t.minute()
+    );
     s
 }
 
@@ -74,7 +80,12 @@ pub fn interval_window(i: &Interval) -> Text {
             let _ = write!(s, "{}-{}", time(i.start).as_str(), time(i.end).as_str());
         }
         Repeat::Once => {
-            let _ = write!(s, "{} {}", short_date(i.start_date).as_str(), time(i.start).as_str());
+            let _ = write!(
+                s,
+                "{} {}",
+                short_date(i.start_date).as_str(),
+                time(i.start).as_str()
+            );
         }
     }
     s
@@ -107,8 +118,14 @@ mod tests {
     #[test]
     fn formats() {
         assert_eq!(temperature(Temperature::from_deci(215)).as_str(), "21.5°");
-        assert_eq!(signed_temperature(Temperature::from_deci(3)).as_str(), "+0.3°");
-        assert_eq!(signed_temperature(Temperature::from_deci(-10)).as_str(), "-1.0°");
+        assert_eq!(
+            signed_temperature(Temperature::from_deci(3)).as_str(),
+            "+0.3°"
+        );
+        assert_eq!(
+            signed_temperature(Temperature::from_deci(-10)).as_str(),
+            "-1.0°"
+        );
         assert_eq!(band(Temperature::from_deci(3)).as_str(), "±0.3°");
         assert_eq!(time(TimeOfDay::new(7, 5).unwrap()).as_str(), "07:05");
         assert_eq!(date(Date::new(2026, 12, 4).unwrap()).as_str(), "2026-12-04");

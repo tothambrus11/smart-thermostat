@@ -6,7 +6,7 @@ use thermo_app::{Button, Input};
 use thermo_drivers::button::{Debouncer, Edge};
 use thermo_drivers::encoder::{Detents, QuadratureDecoder};
 
-/// Events buffered between two [`InputScanner::next`] calls.
+/// Events buffered between two [`InputScanner::pop`] calls.
 pub const QUEUE_LEN: usize = 16;
 
 /// Decodes the encoder and debounces the buttons, and queues the result.
@@ -81,7 +81,7 @@ impl InputScanner {
     }
 
     /// The next event, oldest first.
-    pub fn next(&mut self) -> Option<Input> {
+    pub fn pop(&mut self) -> Option<Input> {
         if self.len == 0 {
             self.flush_steps();
         }
@@ -135,7 +135,17 @@ pub struct EncoderDelay<D, A, B> {
 }
 
 impl<D: DelayNs, A: InputPin, B: InputPin> EncoderDelay<D, A, B> {
-    fn sample(&mut self) {
+    pub fn new(delay: D, encoder_a: A, encoder_b: B, scanner: InputScanner) -> Self {
+        EncoderDelay {
+            delay,
+            encoder_a,
+            encoder_b,
+            scanner,
+        }
+    }
+
+    /// Samples the encoder now.
+    pub fn sample(&mut self) {
         let a = self.encoder_a.is_high().unwrap_or(true);
         let b = self.encoder_b.is_high().unwrap_or(true);
         self.scanner.encoder(a, b);
@@ -167,13 +177,18 @@ mod tests {
         }
         s.buttons(true, false, 0);
         s.buttons(true, false, 25);
-        for (a, b) in CW.iter().rev().skip(1).chain(core::iter::once(&(true, true))) {
+        for (a, b) in CW
+            .iter()
+            .rev()
+            .skip(1)
+            .chain(core::iter::once(&(true, true)))
+        {
             s.encoder(*a, *b);
         }
-        assert_eq!(s.next(), Some(Input::Rotate(2)));
-        assert_eq!(s.next(), Some(Input::Pressed(Button::Select)));
-        assert_eq!(s.next(), Some(Input::Rotate(-1)));
-        assert_eq!(s.next(), None);
+        assert_eq!(s.pop(), Some(Input::Rotate(2)));
+        assert_eq!(s.pop(), Some(Input::Pressed(Button::Select)));
+        assert_eq!(s.pop(), Some(Input::Rotate(-1)));
+        assert_eq!(s.pop(), None);
     }
 
     #[test]
@@ -189,7 +204,7 @@ mod tests {
             s.buttons(false, false, now);
         }
         let mut n = 0;
-        while s.next().is_some() {
+        while s.pop().is_some() {
             n += 1;
         }
         assert_eq!(n, QUEUE_LEN);
@@ -204,7 +219,7 @@ mod tests {
                 s.encoder(a, b);
             }
         }
-        assert_eq!(s.next(), Some(Input::Rotate(127)));
-        assert_eq!(s.next(), Some(Input::Rotate(73)));
+        assert_eq!(s.pop(), Some(Input::Rotate(127)));
+        assert_eq!(s.pop(), Some(Input::Rotate(73)));
     }
 }

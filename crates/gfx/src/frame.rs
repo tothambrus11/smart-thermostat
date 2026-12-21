@@ -21,7 +21,9 @@ impl<const W: usize, const PAGES: usize> MonoFrame<W, PAGES> {
 
     /// A frame with every pixel off.
     pub const fn new() -> Self {
-        MonoFrame { pages: [[0; W]; PAGES] }
+        MonoFrame {
+            pages: [[0; W]; PAGES],
+        }
     }
 
     /// The bytes of one page (8 rows), in display RAM order.
@@ -93,7 +95,8 @@ impl<const W: usize, const PAGES: usize> Canvas for MonoFrame<W, PAGES> {
     }
 
     fn pixel(&self, x: i32, y: i32) -> bool {
-        Self::in_bounds(x, y) && self.pages[y as usize / 8][x as usize] & (1 << (y as usize % 8)) != 0
+        Self::in_bounds(x, y)
+            && self.pages[y as usize / 8][x as usize] & (1 << (y as usize % 8)) != 0
     }
 
     fn vline(&mut self, x: i32, y: i32, height: i32, color: Color) {
@@ -108,12 +111,18 @@ impl<const W: usize, const PAGES: usize> Canvas for MonoFrame<W, PAGES> {
         }
         let first_page = r.y as usize / 8;
         let last_page = (r.bottom() as usize - 1) / 8;
-        for page in first_page..=last_page {
+        for (page, bytes) in self
+            .pages
+            .iter_mut()
+            .enumerate()
+            .take(last_page + 1)
+            .skip(first_page)
+        {
             let top = (page * 8) as i32;
             let from = (r.y - top).max(0) as u32;
             let to = (r.bottom() - top).min(8) as u32;
             let mask = (((1u16 << to) - 1) as u8) & !(((1u16 << from) - 1) as u8);
-            for byte in &mut self.pages[page][r.x as usize..r.right() as usize] {
+            for byte in &mut bytes[r.x as usize..r.right() as usize] {
                 match color {
                     Color::On => *byte |= mask,
                     Color::Off => *byte &= !mask,
@@ -154,7 +163,13 @@ mod tests {
 
     #[test]
     fn fill_rect_matches_pixelwise_fill() {
-        for (x, y, w, h) in [(0, 0, 128, 64), (3, 5, 10, 1), (7, 6, 4, 12), (-4, 60, 20, 10), (1, 8, 1, 8)] {
+        for (x, y, w, h) in [
+            (0, 0, 128, 64),
+            (3, 5, 10, 1),
+            (7, 6, 4, 12),
+            (-4, 60, 20, 10),
+            (1, 8, 1, 8),
+        ] {
             let mut fast = Frame::new();
             fast.fill_rect(Rect::new(x, y, w, h), Color::On);
             let mut slow = Frame::new();

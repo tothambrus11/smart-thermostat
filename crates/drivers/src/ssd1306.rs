@@ -63,7 +63,12 @@ pub struct Ssd1306 {
 
 impl Ssd1306 {
     pub const fn new(address: u8, orientation: Orientation) -> Ssd1306 {
-        Ssd1306 { address, orientation, shown: Frame::new(), in_sync: false }
+        Ssd1306 {
+            address,
+            orientation,
+            shown: Frame::new(),
+            in_sync: false,
+        }
     }
 
     fn commands<I: I2c>(&self, i2c: &mut I, commands: &[u8]) -> Result<(), I::Error> {
@@ -74,47 +79,63 @@ impl Ssd1306 {
         i2c.write(self.address, &buf[..=n])
     }
 
-    /// Configures the controller for a 128×64 panel with the internal charge
-    /// pump, clears its RAM and turns it on.
-    pub fn init<I: I2c>(&mut self, i2c: &mut I) -> Result<(), I::Error> {
+    /// The configuration for a 128×64 panel with the internal charge pump,
+    /// in this module's orientation.
+    fn configuration(&self) -> [u8; 23] {
         let (seg, com) = match self.orientation {
             Orientation::Normal => (cmd::SEG_REMAP_ON, cmd::COM_SCAN_DEC),
             Orientation::UpsideDown => (cmd::SEG_REMAP_OFF, cmd::COM_SCAN_INC),
         };
+        [
+            cmd::SET_CLOCK_DIV,
+            0x80,
+            cmd::SET_MULTIPLEX,
+            63,
+            cmd::SET_DISPLAY_OFFSET,
+            0,
+            cmd::SET_START_LINE_0,
+            cmd::CHARGE_PUMP,
+            0x14,
+            cmd::MEMORY_MODE,
+            0x00, // horizontal addressing
+            seg,
+            com,
+            cmd::SET_COM_PINS,
+            0x12,
+            cmd::SET_PRECHARGE,
+            0xf1,
+            cmd::SET_VCOM_DETECT,
+            0x40,
+            cmd::RESUME_FROM_RAM,
+            cmd::NORMAL_DISPLAY,
+            cmd::DEACTIVATE_SCROLL,
+            cmd::DISPLAY_ON,
+        ]
+    }
+
+    /// Configures the controller, clears its RAM and turns it on.
+    pub fn init<I: I2c>(&mut self, i2c: &mut I) -> Result<(), I::Error> {
         self.in_sync = false;
-        self.commands(
-            i2c,
-            &[
-                cmd::DISPLAY_OFF,
-                cmd::SET_CLOCK_DIV,
-                0x80,
-                cmd::SET_MULTIPLEX,
-                63,
-                cmd::SET_DISPLAY_OFFSET,
-                0,
-                cmd::SET_START_LINE_0,
-                cmd::CHARGE_PUMP,
-                0x14,
-                cmd::MEMORY_MODE,
-                0x00, // horizontal addressing
-                seg,
-                com,
-                cmd::SET_COM_PINS,
-                0x12,
-                cmd::SET_CONTRAST,
-                0xcf,
-                cmd::SET_PRECHARGE,
-                0xf1,
-                cmd::SET_VCOM_DETECT,
-                0x40,
-                cmd::RESUME_FROM_RAM,
-                cmd::NORMAL_DISPLAY,
-                cmd::DEACTIVATE_SCROLL,
-            ],
-        )?;
+        // Off, then everything but the final DISPLAY_ON: the panel stays
+        // dark until its RAM is cleared.
+        let config = self.configuration();
+        let mut batch = [cmd::DISPLAY_OFF; 23];
+        batch[1..].copy_from_slice(&config[..config.len() - 1]);
+        self.commands(i2c, &batch)?;
         let blank = Frame::new();
         self.flush(i2c, &blank)?;
         self.commands(i2c, &[cmd::DISPLAY_ON])
+    }
+
+    /// Sends the whole configuration again, without turning the panel off,
+    /// and makes the next flush resend the whole frame. Calling this now and
+    /// then repairs a controller that was reset by a glitch on its supply,
+    /// which a diffing flush would never notice. The contrast must be sent
+    /// again afterwards.
+    pub fn refresh<I: I2c>(&mut self, i2c: &mut I) -> Result<(), I::Error> {
+        self.in_sync = false;
+        let config = self.configuration();
+        self.commands(i2c, &config)
     }
 
     /// Sends the changed parts of `frame` to the panel; returns how many
@@ -146,8 +167,25 @@ impl Ssd1306 {
         Ok(sent)
     }
 
-    fn send_span<I: I2c>(&self, i2c: &mut I, page: usize, first: usize, last: usize, data: &[u8]) -> Result<(), I::Error> {
-        self.commands(i2c, &[cmd::COLUMN_ADDRESS, first as u8, last as u8, cmd::PAGE_ADDRESS, page as u8, page as u8])?;
+    fn send_span<I: I2c>(
+        &self,
+        i2c: &mut I,
+        page: usize,
+        first: usize,
+        last: usize,
+        data: &[u8],
+    ) -> Result<(), I::Error> {
+        self.commands(
+            i2c,
+            &[
+                cmd::COLUMN_ADDRESS,
+                first as u8,
+                last as u8,
+                cmd::PAGE_ADDRESS,
+                page as u8,
+                page as u8,
+            ],
+        )?;
         let mut buf = [0u8; 129];
         buf[0] = CONTROL_DATA;
         buf[1..=data.len()].copy_from_slice(data);
@@ -161,7 +199,14 @@ impl Ssd1306 {
 
     /// Turns the panel on or off; its RAM is kept.
     pub fn set_on<I: I2c>(&mut self, i2c: &mut I, on: bool) -> Result<(), I::Error> {
-        self.commands(i2c, &[if on { cmd::DISPLAY_ON } else { cmd::DISPLAY_OFF }])
+        self.commands(
+            i2c,
+            &[if on {
+                cmd::DISPLAY_ON
+            } else {
+                cmd::DISPLAY_OFF
+            }],
+        )
     }
 
     /// Forces the next flush to resend the whole frame.
@@ -205,7 +250,10 @@ mod tests {
     }
 
     fn data_writes(r: &Recorder) -> usize {
-        r.writes.iter().filter(|(_, w)| w[0] == CONTROL_DATA).count()
+        r.writes
+            .iter()
+            .filter(|(_, w)| w[0] == CONTROL_DATA)
+            .count()
     }
 
     #[test]
@@ -217,7 +265,10 @@ mod tests {
         assert_eq!(bus.writes[0].1[..2], [CONTROL_COMMANDS, cmd::DISPLAY_OFF]);
         assert!(bus.writes[0].1.contains(&cmd::CHARGE_PUMP));
         assert_eq!(data_writes(&bus), 8, "all pages cleared");
-        assert_eq!(bus.writes.last().unwrap().1, [CONTROL_COMMANDS, cmd::DISPLAY_ON]);
+        assert_eq!(
+            bus.writes.last().unwrap().1,
+            [CONTROL_COMMANDS, cmd::DISPLAY_ON]
+        );
     }
 
     #[test]
@@ -233,7 +284,18 @@ mod tests {
         f.set_pixel(12, 21, Color::On);
         assert_eq!(d.flush(&mut bus, &f).unwrap(), 1);
         let window = &bus.writes[0].1;
-        assert_eq!(window, &[CONTROL_COMMANDS, cmd::COLUMN_ADDRESS, 10, 12, cmd::PAGE_ADDRESS, 2, 2]);
+        assert_eq!(
+            window,
+            &[
+                CONTROL_COMMANDS,
+                cmd::COLUMN_ADDRESS,
+                10,
+                12,
+                cmd::PAGE_ADDRESS,
+                2,
+                2
+            ]
+        );
         assert_eq!(bus.writes[1].1, [CONTROL_DATA, 0x10, 0x00, 0x20]);
     }
 

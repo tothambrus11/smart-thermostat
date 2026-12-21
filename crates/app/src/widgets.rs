@@ -14,12 +14,26 @@ pub const TITLE_HEIGHT: i32 = 12;
 /// An inverted title bar across the top.
 pub fn title_bar<C: Canvas + ?Sized>(c: &mut C, title: &str) {
     c.fill_rect(Rect::new(0, 0, WIDTH, TITLE_HEIGHT), Color::On);
-    draw_text_in(c, &MEDIUM_BOLD, Rect::new(2, 0, WIDTH - 4, TITLE_HEIGHT), title, Align::Center, Color::Off);
+    draw_text_in(
+        c,
+        &MEDIUM_BOLD,
+        Rect::new(2, 0, WIDTH - 4, TITLE_HEIGHT),
+        title,
+        Align::Center,
+        Color::Off,
+    );
 }
 
 /// A one-line hint along the bottom edge.
 pub fn hint<C: Canvas + ?Sized>(c: &mut C, text: &str) {
-    draw_text_in(c, &SMALL, Rect::new(0, HEIGHT - 9, WIDTH, 9), text, Align::Center, Color::On);
+    draw_text_in(
+        c,
+        &SMALL,
+        Rect::new(0, HEIGHT - 9, WIDTH, 9),
+        text,
+        Align::Center,
+        Color::On,
+    );
 }
 
 /// A message box over whatever is on screen.
@@ -36,7 +50,9 @@ pub fn toast<C: Canvas + ?Sized>(c: &mut C, text: &str) {
 pub fn progress<C: Canvas + ?Sized>(c: &mut C, r: Rect, done: u64, total: u64) {
     draw::rect(c, r, Color::On);
     let inner = r.inset(2);
-    let filled = if total == 0 { inner.width } else { (inner.width as u64 * done.min(total) / total) as i32 };
+    let filled = (inner.width as u64 * done.min(total))
+        .checked_div(total)
+        .map_or(inner.width, |w| w as i32);
     c.fill_rect(Rect::new(inner.x, inner.y, filled, inner.height), Color::On);
 }
 
@@ -57,7 +73,13 @@ pub fn icon<C: Canvas + ?Sized>(c: &mut C, image: &Image, at: Point, color: Colo
 }
 
 /// Text in `font` drawn into `r` with a filled background when `highlight`.
-pub fn field<C: Canvas + ?Sized>(c: &mut C, font: &thermo_gfx::font::Font, r: Rect, text: &str, highlight: bool) {
+pub fn field<C: Canvas + ?Sized>(
+    c: &mut C,
+    font: &thermo_gfx::font::Font,
+    r: Rect,
+    text: &str,
+    highlight: bool,
+) {
     if highlight {
         c.fill_rect(r, Color::On);
         draw_text_in(c, font, r, text, Align::Center, Color::Off);

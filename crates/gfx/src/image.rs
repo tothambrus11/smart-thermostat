@@ -21,7 +21,11 @@ impl Image {
         if x >= self.width as u32 || y >= self.height as u32 {
             return false;
         }
-        let byte = self.data.get(y as usize * self.stride() + x as usize / 8).copied().unwrap_or(0);
+        let byte = self
+            .data
+            .get(y as usize * self.stride() + x as usize / 8)
+            .copied()
+            .unwrap_or(0);
         byte & (0x80 >> (x % 8)) != 0
     }
 }
@@ -33,7 +37,11 @@ mod tests {
     #[test]
     fn reads_msb_first_rows() {
         static DATA: [u8; 4] = [0b1000_0000, 0b0100_0000, 0b0000_0000, 0b1000_0000];
-        let img = Image { width: 10, height: 2, data: &DATA };
+        let img = Image {
+            width: 10,
+            height: 2,
+            data: &DATA,
+        };
         assert_eq!(img.stride(), 2);
         assert!(img.pixel(0, 0));
         assert!(img.pixel(9, 0));

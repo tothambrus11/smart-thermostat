@@ -1,6 +1,9 @@
 //! A scrolling list page, with values edited in place.
 
-use super::{is_back, Confirm, ConfirmAction, DateTimeEditor, DaysEditor, EditTarget, Nav, PinEntry, PinPurpose, Screen};
+use super::{
+    is_back, Confirm, ConfirmAction, DateTimeEditor, DaysEditor, EditTarget, Nav, PinEntry,
+    PinPurpose, Screen,
+};
 use crate::format;
 use crate::icons;
 use crate::input::{Button, Gesture};
@@ -26,7 +29,12 @@ pub struct ListScreen {
 
 impl ListScreen {
     pub const fn new(page: Page) -> ListScreen {
-        ListScreen { page, selected: 0, top: 0, editing: None }
+        ListScreen {
+            page,
+            selected: 0,
+            top: 0,
+            editing: None,
+        }
     }
 
     /// A list that opens with `item` selected (if it is there).
@@ -71,7 +79,14 @@ impl ListScreen {
 
         if let Some((field, value)) = self.editing {
             match gesture {
-                Gesture::Turn(steps) => self.editing = Some((field, field.step(value, steps))),
+                Gesture::Turn(turn) => {
+                    let steps = if field.is_choice() {
+                        turn.steps
+                    } else {
+                        turn.accelerated()
+                    };
+                    self.editing = Some((field, field.step(value, steps)));
+                }
                 Gesture::Click(Button::Select) => {
                     field.set(model, value);
                     self.editing = None;
@@ -87,8 +102,9 @@ impl ListScreen {
         }
 
         match gesture {
-            Gesture::Turn(steps) => {
-                let target = (self.selected as i64 + steps as i64).clamp(0, items.len() as i64 - 1);
+            Gesture::Turn(turn) => {
+                let target =
+                    (self.selected as i64 + turn.steps as i64).clamp(0, items.len() as i64 - 1);
                 self.select(target as usize, items.len());
                 Nav::Stay
             }
@@ -122,7 +138,9 @@ impl ListScreen {
                     model.show_toast("Lock off");
                     Nav::Stay
                 } else {
-                    Nav::Push(Screen::Pin(PinEntry::new(PinPurpose::NewPin { enable_lock: true })))
+                    Nav::Push(Screen::Pin(PinEntry::new(PinPurpose::NewPin {
+                        enable_lock: true,
+                    })))
                 }
             }
             Item::Interval(i) => Nav::Push(Screen::List(ListScreen::new(Page::Interval(i)))),
@@ -148,25 +166,46 @@ impl ListScreen {
             Item::SetClock => editor(model, EditTarget::Clock),
             Item::MoveUp(i) | Item::MoveDown(i) => {
                 let schedule = model.thermostat.schedule_mut();
-                let moved = if matches!(item, Item::MoveUp(_)) { schedule.move_up(i) } else { schedule.move_down(i) };
+                let moved = if matches!(item, Item::MoveUp(_)) {
+                    schedule.move_up(i)
+                } else {
+                    schedule.move_down(i)
+                };
                 if let Ok(new) = moved {
-                        self.page = Page::Interval(new);
-                        let mut msg = format::text("Priority ");
-                        msg.push_str(format::number(new as u64 + 1).as_str());
-                        model.show_toast(msg.as_str());
-                        // Keep the cursor on a move row if there still is one.
-                        let items = self.page.items(model);
-                        let same = if matches!(item, Item::MoveUp(_)) { Item::MoveUp(new) } else { Item::MoveDown(new) };
-                        let other = if matches!(item, Item::MoveUp(_)) { Item::MoveDown(new) } else { Item::MoveUp(new) };
-                        let pos = items.as_slice().iter().position(|&x| x == same || x == other);
-                        self.select(pos.unwrap_or(self.selected), items.len());
+                    self.page = Page::Interval(new);
+                    let mut msg = format::text("Priority ");
+                    msg.push_str(format::number(new as u64 + 1).as_str());
+                    model.show_toast(msg.as_str());
+                    // Keep the cursor on a move row if there still is one.
+                    let items = self.page.items(model);
+                    let same = if matches!(item, Item::MoveUp(_)) {
+                        Item::MoveUp(new)
+                    } else {
+                        Item::MoveDown(new)
+                    };
+                    let other = if matches!(item, Item::MoveUp(_)) {
+                        Item::MoveDown(new)
+                    } else {
+                        Item::MoveUp(new)
+                    };
+                    let pos = items
+                        .as_slice()
+                        .iter()
+                        .position(|&x| x == same || x == other);
+                    self.select(pos.unwrap_or(self.selected), items.len());
                 }
                 Nav::Stay
             }
-            Item::Delete(i) => Nav::Push(Screen::Confirm(Confirm::new(ConfirmAction::DeleteInterval(i)))),
-            Item::ChangePin => Nav::Push(Screen::Pin(PinEntry::new(PinPurpose::NewPin { enable_lock: false }))),
+            Item::Delete(i) => Nav::Push(Screen::Confirm(Confirm::new(
+                ConfirmAction::DeleteInterval(i),
+            ))),
+            Item::ChangePin => Nav::Push(Screen::Pin(PinEntry::new(PinPurpose::NewPin {
+                enable_lock: false,
+            }))),
             Item::ResetPin => Nav::Push(Screen::Confirm(Confirm::new(ConfirmAction::ResetPin))),
-            Item::FactoryReset => Nav::Push(Screen::Confirm(Confirm::new(ConfirmAction::FactoryReset))),
+            Item::FactoryReset => {
+                Nav::Push(Screen::Confirm(Confirm::new(ConfirmAction::FactoryReset)))
+            }
             Item::Info(_) => Nav::Stay,
         }
     }
@@ -181,7 +220,13 @@ impl ListScreen {
         let scrollbar = items.len() > VISIBLE_ROWS;
         let right = if scrollbar { WIDTH - 4 } else { WIDTH };
 
-        for (row, item) in items.as_slice().iter().enumerate().skip(top).take(VISIBLE_ROWS) {
+        for (row, item) in items
+            .as_slice()
+            .iter()
+            .enumerate()
+            .skip(top)
+            .take(VISIBLE_ROWS)
+        {
             let y = TITLE_HEIGHT + 1 + (row - top) as i32 * ROW_HEIGHT;
             let r = Rect::new(0, y, right, ROW_HEIGHT - 1);
             let is_selected = row == selected;
@@ -211,33 +256,72 @@ impl ListScreen {
                 let vr = Rect::new(right - box_width - 1, y, box_width, ROW_HEIGHT - 1);
                 draw::fill_round_rect(f, vr, 2, Color::On);
                 draw_text_in(f, &MEDIUM, vr, value.as_str(), Align::Center, Color::Off);
-                draw::fill_triangle(f, Point::new(vr.x + 2, y + 5), Point::new(vr.x + 4, y + 3), Point::new(vr.x + 4, y + 7), Color::Off);
+                draw::fill_triangle(
+                    f,
+                    Point::new(vr.x + 2, y + 5),
+                    Point::new(vr.x + 4, y + 3),
+                    Point::new(vr.x + 4, y + 7),
+                    Color::Off,
+                );
                 let rx = vr.right() - 3;
-                draw::fill_triangle(f, Point::new(rx, y + 5), Point::new(rx - 2, y + 3), Point::new(rx - 2, y + 7), Color::Off);
+                draw::fill_triangle(
+                    f,
+                    Point::new(rx, y + 5),
+                    Point::new(rx - 2, y + 3),
+                    Point::new(rx - 2, y + 7),
+                    Color::Off,
+                );
                 value_width = box_width + 1;
             } else if view.opens {
                 widgets::icon(f, &icons::CHEVRON, Point::new(right - 7, y + 3), fg);
                 if !value.is_empty() {
-                    draw_text_in(f, &MEDIUM, Rect::new(x, y, right - 10 - x, ROW_HEIGHT - 1), value.as_str(), Align::Right, fg);
+                    draw_text_in(
+                        f,
+                        &MEDIUM,
+                        Rect::new(x, y, right - 10 - x, ROW_HEIGHT - 1),
+                        value.as_str(),
+                        Align::Right,
+                        fg,
+                    );
                 }
                 value_width += 10;
             } else if !value.is_empty() {
-                draw_text_in(f, &MEDIUM, Rect::new(x, y, right - 2 - x, ROW_HEIGHT - 1), value.as_str(), Align::Right, fg);
+                draw_text_in(
+                    f,
+                    &MEDIUM,
+                    Rect::new(x, y, right - 2 - x, ROW_HEIGHT - 1),
+                    value.as_str(),
+                    Align::Right,
+                    fg,
+                );
                 value_width += 2;
             }
 
             let label_width = (right - value_width - 4 - x).max(0);
-            draw_text_in(f, &MEDIUM, Rect::new(x, y, label_width, ROW_HEIGHT - 1), view.label.as_str(), Align::Left, fg);
+            draw_text_in(
+                f,
+                &MEDIUM,
+                Rect::new(x, y, label_width, ROW_HEIGHT - 1),
+                view.label.as_str(),
+                Align::Left,
+                fg,
+            );
         }
 
         if scrollbar {
-            let track = Rect::new(WIDTH - 2, TITLE_HEIGHT + 1, 2, VISIBLE_ROWS as i32 * ROW_HEIGHT - 1);
+            let track = Rect::new(
+                WIDTH - 2,
+                TITLE_HEIGHT + 1,
+                2,
+                VISIBLE_ROWS as i32 * ROW_HEIGHT - 1,
+            );
             for yy in (track.y..track.bottom()).step_by(2) {
                 f.set_pixel(WIDTH - 1, yy, Color::On);
             }
             let len = items.len() as i32;
             let thumb_h = (track.height * VISIBLE_ROWS as i32 / len).max(4);
-            let thumb_y = track.y + (track.height - thumb_h) * top as i32 / (len - VISIBLE_ROWS as i32).max(1);
+            let thumb_y = track.y
+                + (track.height - thumb_h) * top as i32 / (len - VISIBLE_ROWS as i32).max(1);
             f.fill_rect(Rect::new(track.x, thumb_y, 2, thumb_h), Color::On);
         }
     }

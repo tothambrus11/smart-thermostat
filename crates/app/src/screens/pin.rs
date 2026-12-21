@@ -40,7 +40,12 @@ pub struct PinEntry {
 
 impl PinEntry {
     pub const fn new(purpose: PinPurpose) -> PinEntry {
-        PinEntry { purpose, digits: [0; 4], position: 0, mode_held_ms: 0 }
+        PinEntry {
+            purpose,
+            digits: [0; 4],
+            position: 0,
+            mode_held_ms: 0,
+        }
     }
 
     pub fn purpose(&self) -> PinPurpose {
@@ -51,9 +56,9 @@ impl PinEntry {
         let blocked = self.purpose == PinPurpose::Unlock && model.pin_blocked_for().is_some();
         match gesture {
             Gesture::Turn(_) | Gesture::Click(Button::Select) if blocked => Nav::Stay,
-            Gesture::Turn(steps) => {
+            Gesture::Turn(turn) => {
                 let d = &mut self.digits[self.position];
-                *d = (*d as i32 + steps).rem_euclid(10) as u8;
+                *d = (*d as i32 + turn.steps).rem_euclid(10) as u8;
                 Nav::Stay
             }
             Gesture::Click(Button::Select) => {
@@ -74,7 +79,9 @@ impl PinEntry {
                     Nav::Stay
                 }
             }
-            // A long MODE press may be the start of a PIN reset.
+            // On the unlock screen a long MODE press may be the start of a
+            // PIN reset; elsewhere it goes home, as on every screen.
+            Gesture::LongPress(Button::Mode) if self.purpose != PinPurpose::Unlock => Nav::Home,
             Gesture::LongPress(_) => Nav::Stay,
         }
     }
@@ -101,14 +108,18 @@ impl PinEntry {
                     Nav::Stay
                 }
             }
-            PinPurpose::NewPin { enable_lock } => Nav::Replace(Screen::Pin(PinEntry::new(PinPurpose::ConfirmPin {
-                first: entered,
-                enable_lock,
-            }))),
+            PinPurpose::NewPin { enable_lock } => {
+                Nav::Replace(Screen::Pin(PinEntry::new(PinPurpose::ConfirmPin {
+                    first: entered,
+                    enable_lock,
+                })))
+            }
             PinPurpose::ConfirmPin { first, enable_lock } => {
                 if first != entered {
                     model.show_toast("PINs differ");
-                    return Nav::Replace(Screen::Pin(PinEntry::new(PinPurpose::NewPin { enable_lock })));
+                    return Nav::Replace(Screen::Pin(PinEntry::new(PinPurpose::NewPin {
+                        enable_lock,
+                    })));
                 }
                 let Some(pin) = Pin::new(entered) else {
                     return Nav::Pop(1);
@@ -120,7 +131,11 @@ impl PinEntry {
                 }
                 // The user just proved they know it.
                 model.unlocked = true;
-                model.show_toast(if enable_lock { "Lock on" } else { "PIN changed" });
+                model.show_toast(if enable_lock {
+                    "Lock on"
+                } else {
+                    "PIN changed"
+                });
                 Nav::Pop(1)
             }
         }
@@ -148,18 +163,48 @@ impl PinEntry {
         widgets::title_bar(f, title);
 
         let resetting = self.purpose == PinPurpose::Unlock && self.mode_held_ms >= LONG_PRESS_MS;
-        let blocked = if self.purpose == PinPurpose::Unlock { model.pin_blocked_for() } else { None };
+        let blocked = if self.purpose == PinPurpose::Unlock {
+            model.pin_blocked_for()
+        } else {
+            None
+        };
 
         if resetting {
-            draw_text_in(f, &MEDIUM_BOLD, Rect::new(0, 17, WIDTH, 12), "Keep holding MODE", Align::Center, Color::On);
-            draw_text_in(f, &SMALL, Rect::new(0, 31, WIDTH, 9), "to reset the PIN", Align::Center, Color::On);
-            widgets::progress(f, Rect::new(14, 44, WIDTH - 28, 10), self.mode_held_ms, RESET_HOLD_MS);
+            draw_text_in(
+                f,
+                &MEDIUM_BOLD,
+                Rect::new(0, 17, WIDTH, 12),
+                "Keep holding MODE",
+                Align::Center,
+                Color::On,
+            );
+            draw_text_in(
+                f,
+                &SMALL,
+                Rect::new(0, 31, WIDTH, 9),
+                "to reset the PIN",
+                Align::Center,
+                Color::On,
+            );
+            widgets::progress(
+                f,
+                Rect::new(14, 44, WIDTH - 28, 10),
+                self.mode_held_ms,
+                RESET_HOLD_MS,
+            );
             return;
         }
         if let Some(ms) = blocked {
             let mut t = Text::new();
             let _ = write!(t, "Wait {} s", ms.div_ceil(1000));
-            draw_text_in(f, &MEDIUM_BOLD, Rect::new(0, 20, WIDTH, 12), t.as_str(), Align::Center, Color::On);
+            draw_text_in(
+                f,
+                &MEDIUM_BOLD,
+                Rect::new(0, 20, WIDTH, 12),
+                t.as_str(),
+                Align::Center,
+                Color::On,
+            );
             widgets::hint(f, "Hold MODE 10 s to reset");
             return;
         }
@@ -178,7 +223,12 @@ impl PinEntry {
             } else {
                 draw::round_rect(f, r, 3, Color::On);
                 if i < self.position {
-                    draw::fill_circle(f, thermo_gfx::Point::new(r.x + w / 2, r.y + 12), 3, Color::On);
+                    draw::fill_circle(
+                        f,
+                        thermo_gfx::Point::new(r.x + w / 2, r.y + 12),
+                        3,
+                        Color::On,
+                    );
                 }
             }
         }
@@ -186,11 +236,15 @@ impl PinEntry {
             PinPurpose::Unlock if model.pin_failures > 0 => {
                 let mut t = Text::new();
                 let left = PIN_ATTEMPTS - model.pin_failures;
-                let _ = write!(t, "Wrong PIN, {left} {} left", if left == 1 { "try" } else { "tries" });
+                let _ = write!(
+                    t,
+                    "Wrong PIN, {left} {} left",
+                    if left == 1 { "try" } else { "tries" }
+                );
                 t
             }
             PinPurpose::Unlock => format::text("Hold MODE 10 s to reset"),
-            _ => format::text("Turn: digit  Press: next"),
+            _ => format::text("Knob: digit  Press: next"),
         };
         widgets::hint(f, hint.as_str());
     }

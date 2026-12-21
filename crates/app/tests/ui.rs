@@ -2,7 +2,9 @@
 
 use thermo_app::screens::Screen;
 use thermo_app::*;
-use thermo_core::{CycleLimits, Date, DateTime, PersistentState, Repeat, Temperature, Thermostat, WeekdaySet};
+use thermo_core::{
+    CycleLimits, Date, DateTime, PersistentState, Repeat, Temperature, Thermostat, WeekdaySet,
+};
 use thermo_gfx::Frame;
 
 struct Ui {
@@ -18,7 +20,13 @@ fn deg(deci: i16) -> Temperature {
 
 impl Ui {
     fn new() -> Ui {
-        let thermostat = Thermostat::new(PersistentState::default(), CycleLimits { min_on_ms: 0, min_off_ms: 0 });
+        let thermostat = Thermostat::new(
+            PersistentState::default(),
+            CycleLimits {
+                min_on_ms: 0,
+                min_off_ms: 0,
+            },
+        );
         let mut ui = Ui {
             app: App::new(thermostat),
             now: 0,
@@ -118,9 +126,15 @@ impl Ui {
 fn turning_the_knob_at_home_changes_the_current_target() {
     let mut ui = Ui::new();
     ui.turn(3);
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(218));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(218)
+    );
     ui.turn(-5);
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(213));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(213)
+    );
     assert_eq!(ui.model().thermostat.status().target, deg(213));
 }
 
@@ -130,7 +144,10 @@ fn fast_turns_take_bigger_steps() {
     ui.input(Input::Rotate(1));
     ui.now += 10;
     ui.input(Input::Rotate(1));
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(215 + 1 + 5));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(215 + 1 + 5)
+    );
 }
 
 #[test]
@@ -169,14 +186,24 @@ fn default_temperature_is_edited_in_place_and_mode_cancels() {
     ui.menu(2); // Back, Schedule, Normal temp
     ui.ok();
     ui.turn(5);
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(215), "not saved until pressed");
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(215),
+        "not saved until pressed"
+    );
     ui.back();
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(215));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(215)
+    );
     assert_eq!(ui.app.depth(), 2, "MODE cancelled the edit, not the menu");
     ui.ok();
     ui.turn(-15);
     ui.ok();
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(200));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(200)
+    );
 }
 
 #[test]
@@ -192,7 +219,10 @@ fn back_row_and_mode_both_leave_menus() {
     assert_eq!(ui.app.depth(), 2);
     ui.hold(Button::Mode, 1000);
     assert!(ui.is_home(), "holding MODE goes home");
-    assert!(!ui.model().thermostat.status().night, "and does not toggle night");
+    assert!(
+        !ui.model().thermostat.status().night,
+        "and does not toggle night"
+    );
 }
 
 #[test]
@@ -233,7 +263,12 @@ fn adding_and_configuring_an_interval() {
     ui.turn(10); // to OK (clamped)
     ui.ok();
     let x = *ui.model().thermostat.schedule().get(1).unwrap();
-    assert_eq!(x.days, WeekdaySet::WORKDAYS.with(thermo_core::Weekday::Monday, false).with(thermo_core::Weekday::Saturday, true));
+    assert_eq!(
+        x.days,
+        WeekdaySet::WORKDAYS
+            .with(thermo_core::Weekday::Monday, false)
+            .with(thermo_core::Weekday::Saturday, true)
+    );
 
     // Start time: 10:00 -> 08:30.
     ui.turn(1);
@@ -259,14 +294,25 @@ fn active_interval_drives_the_target_and_knob_adjusts_it() {
     ui.step(50);
     assert_eq!(ui.model().thermostat.status().target, deg(230));
     ui.turn(-2);
-    assert_eq!(ui.model().thermostat.schedule().get(1).unwrap().temperature, deg(228));
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(215));
+    assert_eq!(
+        ui.model().thermostat.schedule().get(1).unwrap().temperature,
+        deg(228)
+    );
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(215)
+    );
 }
 
 #[test]
 fn deleting_an_interval_asks_first() {
     let mut ui = Ui::new();
-    ui.app.model_mut().thermostat.schedule_mut().add(Date::MIN).unwrap();
+    ui.app
+        .model_mut()
+        .thermostat
+        .schedule_mut()
+        .add(Date::MIN)
+        .unwrap();
     ui.menu(1);
     ui.ok();
     ui.turn(2);
@@ -284,13 +330,22 @@ fn deleting_an_interval_asks_first() {
     // The list still works with fewer rows.
     ui.turn(5);
     ui.ok();
-    assert_eq!(ui.model().thermostat.schedule().len(), 2, "selection clamped to the Add row");
+    assert_eq!(
+        ui.model().thermostat.schedule().len(),
+        2,
+        "selection clamped to the Add row"
+    );
 }
 
 #[test]
 fn moving_intervals_changes_priority() {
     let mut ui = Ui::new();
-    ui.app.model_mut().thermostat.schedule_mut().add(Date::MIN).unwrap();
+    ui.app
+        .model_mut()
+        .thermostat
+        .schedule_mut()
+        .add(Date::MIN)
+        .unwrap();
     ui.menu(1);
     ui.ok();
     ui.turn(2);
@@ -349,7 +404,10 @@ fn one_off_interval_end_must_follow_start() {
     let mut ui = Ui::new();
     {
         let t = &mut ui.app.model_mut().thermostat;
-        let i = t.schedule_mut().add(Date::new(2026, 12, 21).unwrap()).unwrap();
+        let i = t
+            .schedule_mut()
+            .add(Date::new(2026, 12, 21).unwrap())
+            .unwrap();
         t.schedule_mut().get_mut(i).unwrap().repeat = Repeat::Once;
     }
     ui.menu(1);
@@ -363,7 +421,10 @@ fn one_off_interval_end_must_follow_start() {
     for _ in 0..5 {
         ui.ok();
     }
-    assert!(matches!(ui.app.screen(), Screen::DateTime(_)), "refused, still editing");
+    assert!(
+        matches!(ui.app.screen(), Screen::DateTime(_)),
+        "refused, still editing"
+    );
     assert_eq!(ui.model().toast.unwrap().0.as_str(), "End must be later");
     ui.hold(Button::Mode, 1000);
     assert!(ui.model().thermostat.schedule().get(1).unwrap().is_valid());
@@ -394,14 +455,21 @@ fn enabling_the_lock_sets_a_pin_and_locks_after_idle() {
     }
     assert!(ui.model().thermostat.settings().lock_enabled);
     assert!(ui.model().thermostat.settings().pin.matches(&[1, 2, 3, 4]));
-    assert!(!ui.model().needs_pin(), "the user who set it stays unlocked");
+    assert!(
+        !ui.model().needs_pin(),
+        "the user who set it stays unlocked"
+    );
 
     ui.step(IDLE_MS);
     assert!(ui.is_home());
     assert!(ui.model().needs_pin());
     let before = ui.model().thermostat.settings().default_temperature;
     ui.turn(3);
-    assert_eq!(ui.model().thermostat.settings().default_temperature, before, "locked");
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        before,
+        "locked"
+    );
     ui.back();
     assert!(!ui.model().thermostat.status().night, "locked");
 
@@ -439,7 +507,10 @@ fn three_wrong_pins_block_entry() {
         ui.turn(-(10 - digit as i8));
         ui.ok();
     }
-    assert!(matches!(ui.app.screen(), Screen::Pin(_)), "blocked: input ignored");
+    assert!(
+        matches!(ui.app.screen(), Screen::Pin(_)),
+        "blocked: input ignored"
+    );
     ui.step(30_000);
     assert!(ui.model().pin_blocked_for().is_none());
     for _ in 0..4 {
@@ -466,7 +537,10 @@ fn holding_mode_on_the_pin_screen_resets_the_pin() {
     ui.input(Input::Released(Button::Mode));
     assert!(!ui.model().thermostat.settings().lock_enabled);
     assert!(ui.model().thermostat.settings().pin.matches(&[0, 0, 0, 0]));
-    assert!(matches!(ui.app.screen(), Screen::List(_)), "opened the menu");
+    assert!(
+        matches!(ui.app.screen(), Screen::List(_)),
+        "opened the menu"
+    );
     assert_eq!(ui.app.depth(), 2, "the release did not act as back");
 }
 
@@ -477,20 +551,31 @@ fn short_mode_hold_on_pin_screen_does_not_reset() {
     ui.ok();
     ui.hold(Button::Mode, 3000);
     assert!(ui.model().thermostat.settings().lock_enabled);
-    assert!(matches!(ui.app.screen(), Screen::Pin(_)), "a long press is not back either");
+    assert!(
+        matches!(ui.app.screen(), Screen::Pin(_)),
+        "a long press is not back either"
+    );
 }
 
 #[test]
 fn factory_reset_restores_defaults_and_requests_a_save() {
     let mut ui = Ui::new();
     ui.turn(10);
-    ui.app.model_mut().thermostat.schedule_mut().add(Date::MIN).unwrap();
+    ui.app
+        .model_mut()
+        .thermostat
+        .schedule_mut()
+        .add(Date::MIN)
+        .unwrap();
     ui.menu(8);
     ui.ok();
     ui.turn(1);
     ui.ok();
     assert!(ui.is_home());
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(215));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(215)
+    );
     assert_eq!(ui.model().thermostat.schedule().len(), 1);
     assert!(ui.app.take_save_request());
     assert!(!ui.app.take_save_request());
@@ -519,7 +604,10 @@ fn display_dims_and_first_touch_only_wakes() {
     assert!(ui.is_home(), "the wake-up press did not open the menu");
     ui.step(1000);
     ui.turn(1);
-    assert_eq!(ui.model().thermostat.settings().default_temperature, deg(216));
+    assert_eq!(
+        ui.model().thermostat.settings().default_temperature,
+        deg(216)
+    );
 }
 
 #[test]
@@ -545,7 +633,11 @@ fn relay_statistics_are_counted() {
     ui.room = Some(deg(150));
     ui.step(1000);
     assert_eq!(ui.model().stats.heating_cycles, 2);
-    assert!((10_000..=11_100).contains(&ui.model().stats.heating_ms), "{}", ui.model().stats.heating_ms);
+    assert!(
+        (10_000..=11_100).contains(&ui.model().stats.heating_ms),
+        "{}",
+        ui.model().stats.heating_ms
+    );
 }
 
 #[test]

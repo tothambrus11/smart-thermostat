@@ -168,13 +168,27 @@ const fn civil_from_days(days: i32) -> (i32, i32, i32) {
 
 impl Date {
     /// 2000-01-01, the earliest representable date.
-    pub const MIN: Date = Date { year: MIN_YEAR, month: 1, day: 1 };
+    pub const MIN: Date = Date {
+        year: MIN_YEAR,
+        month: 1,
+        day: 1,
+    };
     /// 2099-12-31, the latest representable date.
-    pub const MAX: Date = Date { year: MAX_YEAR, month: 12, day: 31 };
+    pub const MAX: Date = Date {
+        year: MAX_YEAR,
+        month: 12,
+        day: 31,
+    };
 
     /// The date, if it exists and is in range.
     pub const fn new(year: u16, month: u8, day: u8) -> Option<Date> {
-        if year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) {
+        if year < MIN_YEAR
+            || year > MAX_YEAR
+            || month < 1
+            || month > 12
+            || day < 1
+            || day > days_in_month(year, month)
+        {
             None
         } else {
             Some(Date { year, month, day })
@@ -216,7 +230,11 @@ impl Date {
             return Date::MAX;
         }
         let (y, m, d) = civil_from_days(days);
-        Date { year: y as u16, month: m as u8, day: d as u8 }
+        Date {
+            year: y as u16,
+            month: m as u8,
+            day: d as u8,
+        }
     }
 
     pub const fn weekday(self) -> Weekday {
@@ -252,7 +270,10 @@ impl TimeOfDay {
     /// The time `minutes` after midnight, wrapping around the day.
     pub const fn from_minutes(minutes: i32) -> TimeOfDay {
         let m = minutes.rem_euclid(24 * 60);
-        TimeOfDay { hour: (m / 60) as u8, minute: (m % 60) as u8 }
+        TimeOfDay {
+            hour: (m / 60) as u8,
+            minute: (m % 60) as u8,
+        }
     }
 
     pub const fn hour(self) -> u8 {
@@ -280,7 +301,12 @@ pub struct DateTime {
 impl DateTime {
     pub const fn new(date: Date, hour: u8, minute: u8, second: u8) -> Option<DateTime> {
         if hour < 24 && minute < 60 && second < 60 {
-            Some(DateTime { date, hour, minute, second })
+            Some(DateTime {
+                date,
+                hour,
+                minute,
+                second,
+            })
         } else {
             None
         }
@@ -288,7 +314,12 @@ impl DateTime {
 
     /// The moment `time` starts on `date`.
     pub const fn at(date: Date, time: TimeOfDay) -> DateTime {
-        DateTime { date, hour: time.hour, minute: time.minute, second: 0 }
+        DateTime {
+            date,
+            hour: time.hour,
+            minute: time.minute,
+            second: 0,
+        }
     }
 
     pub const fn date(self) -> Date {
@@ -309,7 +340,10 @@ impl DateTime {
 
     /// The time of day, truncated to the minute.
     pub const fn time_of_day(self) -> TimeOfDay {
-        TimeOfDay { hour: self.hour, minute: self.minute }
+        TimeOfDay {
+            hour: self.hour,
+            minute: self.minute,
+        }
     }
 
     pub const fn weekday(self) -> Weekday {
@@ -318,14 +352,23 @@ impl DateTime {
 
     /// Seconds since 1970-01-01 00:00:00.
     pub const fn seconds_since_epoch(self) -> i64 {
-        self.date.days_since_epoch() as i64 * 86_400 + self.hour as i64 * 3600 + self.minute as i64 * 60 + self.second as i64
+        self.date.days_since_epoch() as i64 * 86_400
+            + self.hour as i64 * 3600
+            + self.minute as i64 * 60
+            + self.second as i64
     }
 
     /// The moment `seconds` after 1970-01-01 00:00:00, clamped to the
     /// representable range.
     pub const fn from_seconds_since_epoch(seconds: i64) -> DateTime {
         let min = DateTime::at(Date::MIN, TimeOfDay::MIDNIGHT).seconds_since_epoch();
-        let max = DateTime { date: Date::MAX, hour: 23, minute: 59, second: 59 }.seconds_since_epoch();
+        let max = DateTime {
+            date: Date::MAX,
+            hour: 23,
+            minute: 59,
+            second: 59,
+        }
+        .seconds_since_epoch();
         let s = if seconds < min {
             min
         } else if seconds > max {
@@ -429,7 +472,10 @@ mod tests {
         let later = t.add_seconds(3);
         assert_eq!(later, DateTime::new(d(2027, 1, 1), 0, 0, 1).unwrap());
         assert_eq!(later.add_seconds(-3), t);
-        assert_eq!(DateTime::from_seconds_since_epoch(t.seconds_since_epoch()), t);
+        assert_eq!(
+            DateTime::from_seconds_since_epoch(t.seconds_since_epoch()),
+            t
+        );
         assert!(DateTime::new(d(2026, 1, 1), 24, 0, 0).is_none());
     }
 
@@ -455,7 +501,10 @@ mod tests {
     #[test]
     fn time_of_day_wraps() {
         assert_eq!(TimeOfDay::from_minutes(-1), TimeOfDay::new(23, 59).unwrap());
-        assert_eq!(TimeOfDay::from_minutes(24 * 60 + 5), TimeOfDay::new(0, 5).unwrap());
+        assert_eq!(
+            TimeOfDay::from_minutes(24 * 60 + 5),
+            TimeOfDay::new(0, 5).unwrap()
+        );
         assert!(TimeOfDay::new(24, 0).is_none());
         assert!(TimeOfDay::new(0, 60).is_none());
         assert_eq!(TimeOfDay::new(7, 30).unwrap().minutes_since_midnight(), 450);
@@ -463,7 +512,9 @@ mod tests {
 
     #[test]
     fn weekday_sets() {
-        let set = WeekdaySet::EMPTY.with(Weekday::Monday, true).with(Weekday::Sunday, true);
+        let set = WeekdaySet::EMPTY
+            .with(Weekday::Monday, true)
+            .with(Weekday::Sunday, true);
         assert!(set.contains(Weekday::Monday) && set.contains(Weekday::Sunday));
         assert!(!set.contains(Weekday::Tuesday));
         assert_eq!(set.len(), 2);

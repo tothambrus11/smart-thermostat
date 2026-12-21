@@ -6,7 +6,8 @@ use crate::icons;
 use crate::model::{ClockHealth, Model, SensorHealth};
 use thermo_core::schedule::MAX_INTERVALS;
 use thermo_core::settings::{
-    BRIGHTNESS_LEVELS, HYSTERESIS_MAX, HYSTERESIS_MIN, SENSOR_OFFSET_LIMIT, SETPOINT_MAX, SETPOINT_MIN,
+    BRIGHTNESS_LEVELS, HYSTERESIS_MAX, HYSTERESIS_MIN, SENSOR_OFFSET_LIMIT, SETPOINT_MAX,
+    SETPOINT_MIN,
 };
 use thermo_core::{DimTimeout, IntervalKind, Repeat, Temperature, WeekdaySet};
 use thermo_gfx::image::Image;
@@ -95,7 +96,10 @@ pub struct Items {
 
 impl Items {
     fn new() -> Items {
-        Items { items: [Item::Back; MAX_ITEMS], len: 0 }
+        Items {
+            items: [Item::Back; MAX_ITEMS],
+            len: 0,
+        }
     }
 
     fn push(&mut self, item: Item) {
@@ -235,7 +239,12 @@ pub struct RowView {
 }
 
 fn row(label: &str, value: Text, opens: bool) -> RowView {
-    RowView { icon: None, label: format::text(label), value, opens }
+    RowView {
+        icon: None,
+        label: format::text(label),
+        value,
+        opens,
+    }
 }
 
 fn on_off(on: bool) -> Text {
@@ -257,7 +266,11 @@ pub fn days_text(days: WeekdaySet) -> Text {
     let mut t = Text::new();
     for day in thermo_core::Weekday::ALL {
         let mut buf = [0u8; 4];
-        let ch = if days.contains(day) { day.letter() } else { '·' };
+        let ch = if days.contains(day) {
+            day.letter()
+        } else {
+            '·'
+        };
         t.push_str(ch.encode_utf8(&mut buf));
     }
     t
@@ -293,9 +306,11 @@ impl Item {
                 };
                 row(label, field.format(field.get(model)), false)
             }
-            Item::Toggle(Toggle::IntervalEnabled(i)) => {
-                row("Enabled", on_off(schedule.get(i).is_some_and(|x| x.enabled)), false)
-            }
+            Item::Toggle(Toggle::IntervalEnabled(i)) => row(
+                "Enabled",
+                on_off(schedule.get(i).is_some_and(|x| x.enabled)),
+                false,
+            ),
             Item::Toggle(Toggle::Lock) => row("PIN lock", on_off(t.settings().lock_enabled), false),
             Item::Interval(i) => match schedule.get(i) {
                 Some(interval) => {
@@ -321,9 +336,17 @@ impl Item {
                 value: Text::new(),
                 opens: true,
             },
-            Item::Days(i) => row("Days", schedule.get(i).map_or(Text::new(), |x| days_text(x.days)), true),
+            Item::Days(i) => row(
+                "Days",
+                schedule.get(i).map_or(Text::new(), |x| days_text(x.days)),
+                true,
+            ),
             Item::Start(i) | Item::End(i) => {
-                let label = if matches!(self, Item::Start(_)) { "Start" } else { "End" };
+                let label = if matches!(self, Item::Start(_)) {
+                    "Start"
+                } else {
+                    "End"
+                };
                 let value = match schedule.get(i) {
                     Some(x) => {
                         let (date, time) = if matches!(self, Item::Start(_)) {
@@ -349,7 +372,9 @@ impl Item {
             Item::Delete(_) => row("Delete", Text::new(), true),
             Item::SetClock => row(
                 "Clock",
-                model.clock.map_or(format::text("not set"), format::weekday_time),
+                model
+                    .clock
+                    .map_or(format::text("not set"), format::weekday_time),
                 true,
             ),
             Item::ChangePin => row("Change PIN", Text::new(), true),
@@ -366,7 +391,11 @@ fn info_view(info: Info, model: &Model) -> RowView {
     match info {
         Info::Version => row("Version", format::text(VERSION), false),
         Info::Uptime => row("Uptime", format::duration(model.now_ms), false),
-        Info::Room => row("Room", status.room.map_or(format::text("--"), format::temperature), false),
+        Info::Room => row(
+            "Room",
+            status.room.map_or(format::text("--"), format::temperature),
+            false,
+        ),
         Info::Sensor => {
             let value = match hw.sensor {
                 SensorHealth::Starting => format::text("starting"),
@@ -403,8 +432,16 @@ fn info_view(info: Info, model: &Model) -> RowView {
             };
             row("Relay", value, false)
         }
-        Info::Cycles => row("Heat cycles", format::number(model.stats.heating_cycles as u64), false),
-        Info::HeatingTime => row("Heated for", format::duration(model.stats.heating_ms), false),
+        Info::Cycles => row(
+            "Heat cycles",
+            format::number(model.stats.heating_cycles as u64),
+            false,
+        ),
+        Info::HeatingTime => row(
+            "Heated for",
+            format::duration(model.stats.heating_ms),
+            false,
+        ),
     }
 }
 
@@ -419,11 +456,21 @@ impl Field {
             Field::DimTimeout => s.dim_timeout.code() as i32,
             Field::Hysteresis => s.hysteresis.deci_rounded() as i32,
             Field::SensorOffset => s.sensor_offset.deci_rounded() as i32,
-            Field::IntervalTemperature(i) => {
-                t.schedule().get(i).map_or(0, |x| x.temperature.deci_rounded() as i32)
-            }
+            Field::IntervalTemperature(i) => t
+                .schedule()
+                .get(i)
+                .map_or(0, |x| x.temperature.deci_rounded() as i32),
             Field::IntervalRepeat(i) => t.schedule().get(i).map_or(0, |x| repeat_code(x.repeat)),
         }
+    }
+
+    /// Whether the value is one of a few named choices (rather than a
+    /// number), so spinning the knob should not skip any.
+    pub fn is_choice(self) -> bool {
+        matches!(
+            self,
+            Field::DimTimeout | Field::IntervalRepeat(_) | Field::Brightness
+        )
     }
 
     /// The value `steps` detents away from `value`, kept within limits.
@@ -442,7 +489,9 @@ impl Field {
     fn range(self) -> (i32, i32) {
         let deci = |t: Temperature| t.deci_rounded() as i32;
         match self {
-            Field::DefaultTemperature | Field::IntervalTemperature(_) => (deci(SETPOINT_MIN), deci(SETPOINT_MAX)),
+            Field::DefaultTemperature | Field::IntervalTemperature(_) => {
+                (deci(SETPOINT_MIN), deci(SETPOINT_MAX))
+            }
             Field::Brightness => (1, BRIGHTNESS_LEVELS as i32),
             Field::DimTimeout => (0, DimTimeout::ALL.len() as i32 - 1),
             Field::Hysteresis => (deci(HYSTERESIS_MIN), deci(HYSTERESIS_MAX)),
@@ -461,7 +510,11 @@ impl Field {
                 t.push_str(format::number(BRIGHTNESS_LEVELS as u64).as_str());
                 t
             }
-            Field::DimTimeout => format::text(DimTimeout::from_code(value as u8).unwrap_or_default().label()),
+            Field::DimTimeout => format::text(
+                DimTimeout::from_code(value as u8)
+                    .unwrap_or_default()
+                    .label(),
+            ),
             Field::Hysteresis => format::band(deci),
             Field::SensorOffset => format::signed_temperature(deci),
             Field::IntervalRepeat(_) => format::text(repeat_from_code(value).name()),
@@ -483,7 +536,10 @@ impl Field {
         match self {
             Field::DefaultTemperature => t.settings_mut().default_temperature = deci,
             Field::Brightness => t.settings_mut().brightness = value as u8,
-            Field::DimTimeout => t.settings_mut().dim_timeout = DimTimeout::from_code(value as u8).unwrap_or_default(),
+            Field::DimTimeout => {
+                t.settings_mut().dim_timeout =
+                    DimTimeout::from_code(value as u8).unwrap_or_default()
+            }
             Field::Hysteresis => t.settings_mut().hysteresis = deci,
             Field::SensorOffset => t.settings_mut().sensor_offset = deci,
             Field::IntervalTemperature(i) => {
@@ -506,7 +562,11 @@ impl Field {
                     let stale = clock.is_some_and(|now| x.is_finished(now));
                     if x.repeat == Repeat::Once && (!x.is_valid() || stale) {
                         x.start_date = today;
-                        x.end_date = if x.end > x.start { today } else { today.add_days(1) };
+                        x.end_date = if x.end > x.start {
+                            today
+                        } else {
+                            today.add_days(1)
+                        };
                     }
                 }
             }
@@ -519,7 +579,10 @@ fn repeat_code(repeat: Repeat) -> i32 {
 }
 
 fn repeat_from_code(code: i32) -> Repeat {
-    Repeat::ALL.get(code.max(0) as usize).copied().unwrap_or(Repeat::Daily)
+    Repeat::ALL
+        .get(code.max(0) as usize)
+        .copied()
+        .unwrap_or(Repeat::Daily)
 }
 
 #[cfg(test)]
@@ -528,7 +591,10 @@ mod tests {
     use thermo_core::{CycleLimits, PersistentState, Thermostat};
 
     fn model() -> Model {
-        Model::new(Thermostat::new(PersistentState::default(), CycleLimits::default()))
+        Model::new(Thermostat::new(
+            PersistentState::default(),
+            CycleLimits::default(),
+        ))
     }
 
     #[test]
@@ -551,14 +617,22 @@ mod tests {
         assert_eq!(m.thermostat.revision(), rev);
         Field::DefaultTemperature.set(&mut m, 220);
         assert_ne!(m.thermostat.revision(), rev);
-        assert_eq!(m.thermostat.settings().default_temperature, Temperature::from_deci(220));
+        assert_eq!(
+            m.thermostat.settings().default_temperature,
+            Temperature::from_deci(220)
+        );
     }
 
     #[test]
     fn switching_to_once_makes_the_dates_valid() {
         let mut m = model();
-        let i = m.thermostat.schedule_mut().add(thermo_core::Date::MIN).unwrap();
-        m.clock = thermo_core::DateTime::new(thermo_core::Date::new(2026, 12, 21).unwrap(), 9, 0, 0);
+        let i = m
+            .thermostat
+            .schedule_mut()
+            .add(thermo_core::Date::MIN)
+            .unwrap();
+        m.clock =
+            thermo_core::DateTime::new(thermo_core::Date::new(2026, 12, 21).unwrap(), 9, 0, 0);
         Field::IntervalRepeat(i).set(&mut m, 2);
         let x = m.thermostat.schedule().get(i).unwrap();
         assert_eq!(x.repeat, Repeat::Once);
@@ -570,16 +644,33 @@ mod tests {
     fn night_cannot_change_repetition() {
         let mut m = model();
         Field::IntervalRepeat(0).set(&mut m, 1);
-        assert_eq!(m.thermostat.schedule().get(0).unwrap().repeat, Repeat::Daily);
-        assert!(!Page::Interval(0).items(&m).as_slice().contains(&Item::Field(Field::IntervalRepeat(0))));
-        assert!(!Page::Interval(0).items(&m).as_slice().contains(&Item::Delete(0)));
+        assert_eq!(
+            m.thermostat.schedule().get(0).unwrap().repeat,
+            Repeat::Daily
+        );
+        assert!(!Page::Interval(0)
+            .items(&m)
+            .as_slice()
+            .contains(&Item::Field(Field::IntervalRepeat(0))));
+        assert!(!Page::Interval(0)
+            .items(&m)
+            .as_slice()
+            .contains(&Item::Delete(0)));
     }
 
     #[test]
     fn schedule_page_lists_every_interval_and_add_until_full() {
         let mut m = model();
-        assert_eq!(Page::Schedule.items(&m).as_slice(), &[Item::Back, Item::Interval(0), Item::AddInterval]);
-        while m.thermostat.schedule_mut().add(thermo_core::Date::MIN).is_ok() {}
+        assert_eq!(
+            Page::Schedule.items(&m).as_slice(),
+            &[Item::Back, Item::Interval(0), Item::AddInterval]
+        );
+        while m
+            .thermostat
+            .schedule_mut()
+            .add(thermo_core::Date::MIN)
+            .is_ok()
+        {}
         let items = Page::Schedule.items(&m);
         assert_eq!(items.len(), MAX_INTERVALS + 1);
         assert!(!items.as_slice().contains(&Item::AddInterval));

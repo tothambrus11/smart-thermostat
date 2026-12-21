@@ -115,7 +115,9 @@ impl Model {
 
     /// Milliseconds until PIN entry is allowed again, if blocked.
     pub fn pin_blocked_for(&self) -> Option<u64> {
-        self.pin_blocked_until.filter(|&t| t > self.now_ms).map(|t| t - self.now_ms)
+        self.pin_blocked_until
+            .filter(|&t| t > self.now_ms)
+            .map(|t| t - self.now_ms)
     }
 
     /// The date used for new intervals: today, or the earliest date if the

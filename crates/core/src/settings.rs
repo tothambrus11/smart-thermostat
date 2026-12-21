@@ -39,7 +39,11 @@ impl Pin {
 
     /// Compares in constant time, so timing reveals nothing about the PIN.
     pub fn matches(&self, attempt: &[u8; 4]) -> bool {
-        let diff = self.0.iter().zip(attempt).fold(0u8, |acc, (a, b)| acc | (a ^ b));
+        let diff = self
+            .0
+            .iter()
+            .zip(attempt)
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b));
         diff == 0
     }
 }
@@ -55,7 +59,12 @@ pub enum DimTimeout {
 }
 
 impl DimTimeout {
-    pub const ALL: [DimTimeout; 4] = [DimTimeout::Never, DimTimeout::Seconds30, DimTimeout::Minute1, DimTimeout::Minutes5];
+    pub const ALL: [DimTimeout; 4] = [
+        DimTimeout::Never,
+        DimTimeout::Seconds30,
+        DimTimeout::Minute1,
+        DimTimeout::Minutes5,
+    ];
 
     /// The timeout in milliseconds, `None` for never.
     pub const fn millis(self) -> Option<u64> {
@@ -128,7 +137,8 @@ impl Settings {
     pub fn is_valid(&self) -> bool {
         (SETPOINT_MIN..=SETPOINT_MAX).contains(&self.default_temperature)
             && (HYSTERESIS_MIN..=HYSTERESIS_MAX).contains(&self.hysteresis)
-            && (Temperature::ZERO.saturating_sub(SENSOR_OFFSET_LIMIT)..=SENSOR_OFFSET_LIMIT).contains(&self.sensor_offset)
+            && (Temperature::ZERO.saturating_sub(SENSOR_OFFSET_LIMIT)..=SENSOR_OFFSET_LIMIT)
+                .contains(&self.sensor_offset)
             && (1..=BRIGHTNESS_LEVELS).contains(&self.brightness)
     }
 
@@ -150,15 +160,21 @@ mod tests {
 
     #[test]
     fn invalid_settings_are_detected() {
-        let mut s = Settings::default();
-        s.brightness = 0;
-        assert!(!s.is_valid());
-        let mut s = Settings::default();
-        s.default_temperature = Temperature::from_deci(400);
-        assert!(!s.is_valid());
-        let mut s = Settings::default();
-        s.sensor_offset = Temperature::from_deci(-51);
-        assert!(!s.is_valid());
+        assert!(!Settings {
+            brightness: 0,
+            ..Settings::default()
+        }
+        .is_valid());
+        assert!(!Settings {
+            default_temperature: Temperature::from_deci(400),
+            ..Settings::default()
+        }
+        .is_valid());
+        assert!(!Settings {
+            sensor_offset: Temperature::from_deci(-51),
+            ..Settings::default()
+        }
+        .is_valid());
     }
 
     #[test]
@@ -167,7 +183,11 @@ mod tests {
         let pin = Pin::new([1, 2, 3, 4]).unwrap();
         assert!(pin.matches(&[1, 2, 3, 4]));
         assert!(!pin.matches(&[1, 2, 3, 5]));
-        let mut s = Settings { pin, lock_enabled: true, ..Settings::default() };
+        let mut s = Settings {
+            pin,
+            lock_enabled: true,
+            ..Settings::default()
+        };
         s.reset_pin();
         assert_eq!(s.pin, Pin::DEFAULT);
         assert!(!s.lock_enabled);

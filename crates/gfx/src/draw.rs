@@ -85,7 +85,11 @@ pub fn fill_round_rect<C: Canvas + ?Sized>(c: &mut C, r: Rect, radius: i32, colo
     let radius = radius.clamp(0, r.width.min(r.height) / 2);
     for dy in 0..r.height {
         let from_edge = dy.min(r.height - 1 - dy);
-        let inset = if from_edge < radius { corner_inset(radius, from_edge) } else { 0 };
+        let inset = if from_edge < radius {
+            corner_inset(radius, from_edge)
+        } else {
+            0
+        };
         c.hline(r.x + inset, r.y + dy, r.width - 2 * inset, color);
     }
 }
@@ -97,7 +101,11 @@ fn in_round_rect(r: Rect, radius: i32, x: i32, y: i32) -> bool {
     }
     let dy = y - r.y;
     let from_edge = dy.min(r.height - 1 - dy);
-    let inset = if from_edge < radius { corner_inset(radius, from_edge) } else { 0 };
+    let inset = if from_edge < radius {
+        corner_inset(radius, from_edge)
+    } else {
+        0
+    };
     x >= r.x + inset && x < r.right() - inset
 }
 
@@ -111,7 +119,9 @@ pub fn round_rect<C: Canvas + ?Sized>(c: &mut C, r: Rect, radius: i32, color: Co
     for y in r.y..r.bottom() {
         for x in r.x..r.right() {
             let inside = |x, y| in_round_rect(r, radius, x, y);
-            if inside(x, y) && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1)) {
+            if inside(x, y)
+                && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))
+            {
                 c.set_pixel(x, y, color);
             }
         }
@@ -125,7 +135,16 @@ pub fn circle<C: Canvas + ?Sized>(c: &mut C, center: Point, radius: i32, color: 
     }
     let (mut x, mut y, mut err) = (radius, 0, 1 - radius);
     while x >= y {
-        let points = [(x, y), (y, x), (-y, x), (-x, y), (-x, -y), (-y, -x), (y, -x), (x, -y)];
+        let points = [
+            (x, y),
+            (y, x),
+            (-y, x),
+            (-x, y),
+            (-x, -y),
+            (-y, -x),
+            (y, -x),
+            (x, -y),
+        ];
         for (i, &(px, py)) in points.iter().enumerate() {
             // On the axes and diagonals several octants share a pixel; draw it
             // once so that `Color::Invert` does not cancel itself out.
@@ -213,9 +232,20 @@ mod tests {
 
     #[test]
     fn line_endpoints_are_inclusive_in_every_direction() {
-        for (a, b) in [((0, 0), (10, 3)), ((10, 3), (0, 0)), ((5, 0), (5, 9)), ((0, 9), (9, 0)), ((3, 3), (3, 3))] {
+        for (a, b) in [
+            ((0, 0), (10, 3)),
+            ((10, 3), (0, 0)),
+            ((5, 0), (5, 9)),
+            ((0, 9), (9, 0)),
+            ((3, 3), (3, 3)),
+        ] {
             let mut f = Frame::new();
-            line(&mut f, Point::new(a.0, a.1), Point::new(b.0, b.1), Color::On);
+            line(
+                &mut f,
+                Point::new(a.0, a.1),
+                Point::new(b.0, b.1),
+                Color::On,
+            );
             assert!(f.pixel(a.0, a.1) && f.pixel(b.0, b.1), "{a:?}->{b:?}");
         }
     }
@@ -342,14 +372,24 @@ mod tests {
     #[test]
     fn flat_triangle_is_a_line() {
         let mut f = Frame::new();
-        fill_triangle(&mut f, Point::new(5, 3), Point::new(1, 3), Point::new(9, 3), Color::On);
+        fill_triangle(
+            &mut f,
+            Point::new(5, 3),
+            Point::new(1, 3),
+            Point::new(9, 3),
+            Color::On,
+        );
         assert_eq!(f.lit_pixels(), 9);
     }
 
     #[test]
     fn image_is_transparent() {
         static DATA: [u8; 2] = [0b1010_0000, 0b0101_0000];
-        let img = Image { width: 4, height: 2, data: &DATA };
+        let img = Image {
+            width: 4,
+            height: 2,
+            data: &DATA,
+        };
         let mut f = Frame::new();
         f.fill_rect(Rect::new(0, 0, 4, 2), Color::On);
         image(&mut f, &img, Point::new(0, 0), Color::Off);

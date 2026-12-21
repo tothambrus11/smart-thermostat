@@ -47,7 +47,11 @@ pub struct QuadratureDecoder {
 impl QuadratureDecoder {
     /// A decoder that assumes the contacts start at rest (both open).
     pub const fn new(detents: Detents) -> QuadratureDecoder {
-        QuadratureDecoder { detents, last: 0b11, travel: 0 }
+        QuadratureDecoder {
+            detents,
+            last: 0b11,
+            travel: 0,
+        }
     }
 
     fn is_rest(&self, c: u8) -> bool {

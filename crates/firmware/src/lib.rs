@@ -11,7 +11,9 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod board;
 mod firmware;
 pub mod inputs;
 
+pub use board::{Monotonic, NoWatchdog, PinBoard, Pins, Watchdog};
 pub use firmware::{Board, Config, Firmware, Timing};

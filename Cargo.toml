@@ -35,3 +35,8 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The emulator simulates hours of bit-banged bus traffic; unoptimised it is
+# slow enough to dominate the test suite.
+[profile.dev]
+opt-level = 1

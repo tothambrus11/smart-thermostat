@@ -38,7 +38,10 @@ impl Font {
     /// The glyph for `ch`, if the font has one.
     pub fn glyph(&self, ch: char) -> Option<&Glyph> {
         let code = ch as u32;
-        self.glyphs.binary_search_by_key(&code, |g| g.code).ok().map(|i| &self.glyphs[i])
+        self.glyphs
+            .binary_search_by_key(&code, |g| g.code)
+            .ok()
+            .map(|i| &self.glyphs[i])
     }
 
     /// The glyph used for `ch`: its own, or '?' for characters the font
@@ -54,12 +57,16 @@ impl Font {
             return false;
         }
         let index = glyph.offset as usize + col as usize * self.stride() + row as usize / 8;
-        self.bitmap.get(index).is_some_and(|b| b & (1 << (row % 8)) != 0)
+        self.bitmap
+            .get(index)
+            .is_some_and(|b| b & (1 << (row % 8)) != 0)
     }
 
     /// The width in pixels of `text` drawn in this font.
     pub fn text_width(&self, text: &str) -> i32 {
-        text.chars().map(|ch| self.glyph_or_fallback(ch).map_or(0, |g| g.advance as i32)).sum()
+        text.chars()
+            .map(|ch| self.glyph_or_fallback(ch).map_or(0, |g| g.advance as i32))
+            .sum()
     }
 }
 
@@ -80,7 +87,12 @@ mod tests {
 
     #[test]
     fn glyph_bitmaps_stay_inside_the_bitmap() {
-        for font in [&fonts::SMALL, &fonts::MEDIUM, &fonts::MEDIUM_BOLD, &fonts::LARGE] {
+        for font in [
+            &fonts::SMALL,
+            &fonts::MEDIUM,
+            &fonts::MEDIUM_BOLD,
+            &fonts::LARGE,
+        ] {
             for g in font.glyphs {
                 let end = g.offset as usize + g.width as usize * font.stride();
                 assert!(end <= font.bitmap.len(), "glyph {:#x}", g.code);
@@ -108,7 +120,10 @@ mod tests {
     fn width_is_sum_of_advances() {
         let f = &fonts::MEDIUM;
         let w = f.text_width("Ab");
-        assert_eq!(w, f.glyph('A').unwrap().advance as i32 + f.glyph('b').unwrap().advance as i32);
+        assert_eq!(
+            w,
+            f.glyph('A').unwrap().advance as i32 + f.glyph('b').unwrap().advance as i32
+        );
         assert_eq!(f.text_width(""), 0);
     }
 

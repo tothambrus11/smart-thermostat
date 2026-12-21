@@ -43,7 +43,11 @@ pub fn crc8(data: &[u8]) -> u8 {
     for &byte in data {
         crc ^= byte;
         for _ in 0..8 {
-            crc = if crc & 0x80 != 0 { (crc << 1) ^ 0x31 } else { crc << 1 };
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x31
+            } else {
+                crc << 1
+            };
         }
     }
     crc
@@ -81,7 +85,8 @@ impl Htu21d {
     /// Resets the sensor; it needs 15 ms before the next command.
     pub fn reset<I: I2c>(&mut self, i2c: &mut I) -> Result<(), SensorError> {
         self.started_ms = None;
-        i2c.write(ADDRESS, &[SOFT_RESET]).map_err(|_| SensorError::Bus)
+        i2c.write(ADDRESS, &[SOFT_RESET])
+            .map_err(|_| SensorError::Bus)
     }
 
     /// Whether a measurement is in progress.
@@ -122,7 +127,11 @@ impl Htu21d {
             Err(e) if is_nack(&e) && elapsed < TIMEOUT_MS => Poll::Pending,
             Err(e) => {
                 self.started_ms = None;
-                Poll::Done(Err(if is_nack(&e) { SensorError::Timeout } else { SensorError::Bus }))
+                Poll::Done(Err(if is_nack(&e) {
+                    SensorError::Timeout
+                } else {
+                    SensorError::Bus
+                }))
             }
         }
     }
@@ -187,7 +196,10 @@ mod tests {
 
     #[test]
     fn decode_checks_crc_and_kind() {
-        assert_eq!(decode([0x68, 0x3a, 0x7c]), Ok(Temperature::from_centi(2468)));
+        assert_eq!(
+            decode([0x68, 0x3a, 0x7c]),
+            Ok(Temperature::from_centi(2468))
+        );
         assert_eq!(decode([0x68, 0x3a, 0x7d]), Err(SensorError::Checksum));
         let other = [0x66, 0x5c, crc8(&[0x66, 0x5c])];
         assert_eq!(decode(other), Ok(convert(0x665c)));
@@ -195,20 +207,33 @@ mod tests {
 
     #[test]
     fn measurement_cycle() {
-        let mut bus = FakeSensor { ready_after: 2, result: [0x68, 0x3a, 0x7c], triggered: false, bus_error: false };
+        let mut bus = FakeSensor {
+            ready_after: 2,
+            result: [0x68, 0x3a, 0x7c],
+            triggered: false,
+            bus_error: false,
+        };
         let mut s = Htu21d::new();
         assert_eq!(s.poll(&mut bus, 0), Poll::Idle);
         s.start(&mut bus, 1000).unwrap();
         assert_eq!(s.poll(&mut bus, 1010), Poll::Pending, "too early to ask");
         assert_eq!(s.poll(&mut bus, 1050), Poll::Pending, "NACK: converting");
         assert_eq!(s.poll(&mut bus, 1060), Poll::Pending);
-        assert_eq!(s.poll(&mut bus, 1070), Poll::Done(Ok(Temperature::from_centi(2468))));
+        assert_eq!(
+            s.poll(&mut bus, 1070),
+            Poll::Done(Ok(Temperature::from_centi(2468)))
+        );
         assert_eq!(s.poll(&mut bus, 1080), Poll::Idle);
     }
 
     #[test]
     fn a_silent_sensor_times_out() {
-        let mut bus = FakeSensor { ready_after: usize::MAX, result: [0; 3], triggered: false, bus_error: false };
+        let mut bus = FakeSensor {
+            ready_after: usize::MAX,
+            result: [0; 3],
+            triggered: false,
+            bus_error: false,
+        };
         let mut s = Htu21d::new();
         s.start(&mut bus, 0).unwrap();
         assert_eq!(s.poll(&mut bus, 199), Poll::Pending);
@@ -218,7 +243,12 @@ mod tests {
 
     #[test]
     fn bus_errors_are_reported() {
-        let mut bus = FakeSensor { ready_after: 0, result: [0; 3], triggered: true, bus_error: true };
+        let mut bus = FakeSensor {
+            ready_after: 0,
+            result: [0; 3],
+            triggered: true,
+            bus_error: true,
+        };
         let mut s = Htu21d::new();
         assert_eq!(s.start(&mut bus, 0), Err(SensorError::Bus));
         assert!(!s.is_measuring());

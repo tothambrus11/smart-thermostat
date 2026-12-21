@@ -251,16 +251,34 @@ fn read_payload(r: &mut Reader<'_>) -> R<PersistentState> {
         }
         let start_date = r.date()?;
         let end_date = r.date()?;
-        *slot = Interval::from_parts(kind, enabled, temperature, repeat, start, end, WeekdaySet::from_bits(days), start_date, end_date);
+        *slot = Interval::from_parts(
+            kind,
+            enabled,
+            temperature,
+            repeat,
+            start,
+            end,
+            WeekdaySet::from_bits(days),
+            start_date,
+            end_date,
+        );
     }
-    let schedule = Schedule::from_intervals(&intervals[..count]).ok_or(DecodeError::InvalidValue)?;
-    Ok(PersistentState { settings, schedule, night })
+    let schedule =
+        Schedule::from_intervals(&intervals[..count]).ok_or(DecodeError::InvalidValue)?;
+    Ok(PersistentState {
+        settings,
+        schedule,
+        night,
+    })
 }
 
 /// Encodes `state` as a record with sequence number `seq` into `buf`;
 /// returns the record's length.
 pub fn encode(state: &PersistentState, seq: u32, buf: &mut [u8; MAX_RECORD_LEN]) -> usize {
-    let mut w = Writer { buf: &mut buf[..], pos: 0 };
+    let mut w = Writer {
+        buf: &mut buf[..],
+        pos: 0,
+    };
     w.bytes(&MAGIC);
     w.u8(FORMAT_VERSION);
     w.u32(seq);
@@ -299,11 +317,19 @@ pub fn decode(bytes: &[u8]) -> Result<(u32, PersistentState), DecodeError> {
         return Err(DecodeError::Truncated);
     }
     let crc_at = len - CRC_LEN;
-    let stored = u32::from_le_bytes([bytes[crc_at], bytes[crc_at + 1], bytes[crc_at + 2], bytes[crc_at + 3]]);
+    let stored = u32::from_le_bytes([
+        bytes[crc_at],
+        bytes[crc_at + 1],
+        bytes[crc_at + 2],
+        bytes[crc_at + 3],
+    ]);
     if crc32(&bytes[4..crc_at]) != stored {
         return Err(DecodeError::BadChecksum);
     }
-    let mut r = Reader { buf: &bytes[..crc_at], pos: HEADER_LEN };
+    let mut r = Reader {
+        buf: &bytes[..crc_at],
+        pos: HEADER_LEN,
+    };
     let state = read_payload(&mut r)?;
     if r.pos != crc_at {
         return Err(DecodeError::InvalidValue);
@@ -334,7 +360,9 @@ mod tests {
             iv.end_date = today.add_days(i as i32);
         }
         s.schedule.move_down(0).unwrap();
-        s.night = NightOverride::ForceDay { until: DateTime::new(today, 6, 0, 0).unwrap() };
+        s.night = NightOverride::ForceDay {
+            until: DateTime::new(today, 6, 0, 0).unwrap(),
+        };
         s
     }
 
@@ -369,7 +397,10 @@ mod tests {
             for bit in 0..8 {
                 let mut copy = buf;
                 copy[byte] ^= 1 << bit;
-                assert!(decode(&copy[..len]).is_err(), "flip at byte {byte} bit {bit} went unnoticed");
+                assert!(
+                    decode(&copy[..len]).is_err(),
+                    "flip at byte {byte} bit {bit} went unnoticed"
+                );
             }
         }
     }

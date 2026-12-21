@@ -54,7 +54,10 @@ pub struct CycleLimits {
 impl Default for CycleLimits {
     fn default() -> Self {
         let d = RegulatorConfig::default();
-        CycleLimits { min_on_ms: d.min_on_ms, min_off_ms: d.min_off_ms }
+        CycleLimits {
+            min_on_ms: d.min_on_ms,
+            min_off_ms: d.min_off_ms,
+        }
     }
 }
 
@@ -92,7 +95,11 @@ impl Thermostat {
     }
 
     pub fn persistent_state(&self) -> PersistentState {
-        PersistentState { settings: self.settings, schedule: self.schedule, night: self.night.override_state() }
+        PersistentState {
+            settings: self.settings,
+            schedule: self.schedule,
+            night: self.night.override_state(),
+        }
     }
 
     /// Increases whenever persistent state changes.
@@ -137,7 +144,11 @@ impl Thermostat {
     /// Expires stale night overrides first.
     pub fn target_at(&mut self, now: Option<DateTime>) -> (Temperature, TargetSource, bool) {
         let Some(now) = now else {
-            return (self.settings.default_temperature, TargetSource::ClockUnset, false);
+            return (
+                self.settings.default_temperature,
+                TargetSource::ClockUnset,
+                false,
+            );
         };
         let night = *self.schedule.night();
         if self.night.expire(&night, now) {
@@ -145,8 +156,16 @@ impl Thermostat {
         }
         let night_active = self.night.is_active(&night, now);
         match self.schedule.active_index(now, night_active) {
-            Some(i) => (self.schedule.as_slice()[i].temperature, TargetSource::Interval(i), night_active),
-            None => (self.settings.default_temperature, TargetSource::Default, night_active),
+            Some(i) => (
+                self.schedule.as_slice()[i].temperature,
+                TargetSource::Interval(i),
+                night_active,
+            ),
+            None => (
+                self.settings.default_temperature,
+                TargetSource::Default,
+                night_active,
+            ),
         }
     }
 
@@ -172,19 +191,30 @@ impl Thermostat {
         let (_, source, _) = self.target_at(now);
         if let TargetSource::Interval(i) = source {
             if let Some(interval) = self.schedule_mut().get_mut(i) {
-                interval.temperature = interval.temperature.stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
+                interval.temperature =
+                    interval
+                        .temperature
+                        .stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
                 return interval.temperature;
             }
         }
         let settings = self.settings_mut();
-        settings.default_temperature = settings.default_temperature.stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
+        settings.default_temperature =
+            settings
+                .default_temperature
+                .stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
         settings.default_temperature
     }
 
     /// One control step: works out the set point, applies the sensor
     /// calibration and runs the regulator. `raw_room` is the uncalibrated
     /// reading, `None` if the sensor has failed or its reading is stale.
-    pub fn update(&mut self, now_ms: u64, now: Option<DateTime>, raw_room: Option<Temperature>) -> Status {
+    pub fn update(
+        &mut self,
+        now_ms: u64,
+        now: Option<DateTime>,
+        raw_room: Option<Temperature>,
+    ) -> Status {
         let (target, source, night) = self.target_at(now);
         let room = raw_room.map(|t| t.saturating_add(self.settings.sensor_offset));
         let config = RegulatorConfig {
@@ -193,7 +223,14 @@ impl Thermostat {
             min_off_ms: self.limits.min_off_ms,
         };
         let out = self.regulator.update(now_ms, room, target, &config);
-        self.status = Status { target, source, night, room, heating: out.relay, demand: out.demand };
+        self.status = Status {
+            target,
+            source,
+            night,
+            room,
+            heating: out.relay,
+            demand: out.demand,
+        };
         self.status
     }
 
@@ -219,7 +256,13 @@ mod tests {
         Temperature::from_deci(deci)
     }
     fn thermostat() -> Thermostat {
-        Thermostat::new(PersistentState::default(), CycleLimits { min_on_ms: 0, min_off_ms: 0 })
+        Thermostat::new(
+            PersistentState::default(),
+            CycleLimits {
+                min_on_ms: 0,
+                min_off_ms: 0,
+            },
+        )
     }
 
     #[test]
@@ -267,7 +310,10 @@ mod tests {
         assert_eq!(t.settings().default_temperature, deg(218));
         assert_eq!(t.adjust_current_target(at(23, 0), -5), deg(175));
         assert_eq!(t.schedule().night().temperature, deg(175));
-        assert_eq!(t.adjust_current_target(None, -1000), Temperature::from_deci(50));
+        assert_eq!(
+            t.adjust_current_target(None, -1000),
+            Temperature::from_deci(50)
+        );
     }
 
     #[test]
@@ -275,7 +321,11 @@ mod tests {
         let mut t = thermostat();
         let r0 = t.revision();
         t.update(0, at(12, 0), Some(deg(200)));
-        assert_eq!(t.revision(), r0, "a control step alone changes nothing persistent");
+        assert_eq!(
+            t.revision(),
+            r0,
+            "a control step alone changes nothing persistent"
+        );
         t.toggle_night(at(12, 0));
         let r1 = t.revision();
         assert!(r1 != r0);
@@ -296,7 +346,11 @@ mod tests {
             iv.end = TimeOfDay::new(23, 30).unwrap();
             iv.temperature = deg(240);
         }
-        assert_eq!(t.update(0, at(22, 30), Some(deg(200))).target, deg(180), "night is first");
+        assert_eq!(
+            t.update(0, at(22, 30), Some(deg(200))).target,
+            deg(180),
+            "night is first"
+        );
         t.schedule_mut().move_up(i).unwrap();
         let s = t.update(0, at(22, 30), Some(deg(200)));
         assert_eq!(s.target, deg(240));

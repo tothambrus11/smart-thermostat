@@ -27,11 +27,31 @@ pub enum Input {
     Released(Button),
 }
 
+/// A turn of the knob.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Turn {
+    /// Detents, positive clockwise.
+    pub steps: i32,
+    /// Whether the knob is being spun quickly.
+    pub fast: bool,
+}
+
+impl Turn {
+    /// The steps, multiplied when spinning quickly: for values with a wide
+    /// range. Lists and digits move one per detent.
+    pub fn accelerated(self) -> i32 {
+        if self.fast {
+            self.steps * FAST_TURN_FACTOR
+        } else {
+            self.steps
+        }
+    }
+}
+
 /// What the screens react to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
-    /// Knob turned by `steps` (already accelerated when turned quickly).
-    Turn(i32),
+    Turn(Turn),
     /// Pressed and released before the long-press time.
     Click(Button),
     /// Held for the long-press time (fires once, while still held).
@@ -55,7 +75,11 @@ pub struct Gestures {
 
 impl Gestures {
     pub const fn new() -> Gestures {
-        Gestures { down_since: [None; 2], long_fired: [false; 2], last_turn_ms: None }
+        Gestures {
+            down_since: [None; 2],
+            long_fired: [false; 2],
+            last_turn_ms: None,
+        }
     }
 
     /// Converts one input event.
@@ -63,10 +87,12 @@ impl Gestures {
         match input {
             Input::Rotate(0) => None,
             Input::Rotate(steps) => {
-                let fast = self.last_turn_ms.is_some_and(|t| now_ms.saturating_sub(t) < FAST_TURN_MS);
+                let fast = self
+                    .last_turn_ms
+                    .is_some_and(|t| now_ms.saturating_sub(t) < FAST_TURN_MS);
                 self.last_turn_ms = Some(now_ms);
                 let steps = steps as i32;
-                Some(Gesture::Turn(if fast { steps * FAST_TURN_FACTOR } else { steps }))
+                Some(Gesture::Turn(Turn { steps, fast }))
             }
             Input::Pressed(b) => {
                 self.down_since[b.index()] = Some(now_ms);
@@ -114,13 +140,20 @@ mod tests {
     fn click_and_long_press() {
         let mut g = Gestures::new();
         assert_eq!(g.input(Input::Pressed(Button::Select), 0), None);
-        assert_eq!(g.input(Input::Released(Button::Select), 100), Some(Gesture::Click(Button::Select)));
+        assert_eq!(
+            g.input(Input::Released(Button::Select), 100),
+            Some(Gesture::Click(Button::Select))
+        );
         g.input(Input::Pressed(Button::Mode), 1000);
         assert_eq!(g.tick(1799), None);
         assert_eq!(g.tick(1800), Some(Gesture::LongPress(Button::Mode)));
         assert_eq!(g.tick(5000), None, "fires once");
         assert_eq!(g.held_ms(Button::Mode, 5000), Some(4000));
-        assert_eq!(g.input(Input::Released(Button::Mode), 5000), None, "no click after a long press");
+        assert_eq!(
+            g.input(Input::Released(Button::Mode), 5000),
+            None,
+            "no click after a long press"
+        );
         assert_eq!(g.held_ms(Button::Mode, 5000), None);
     }
 
@@ -133,10 +166,14 @@ mod tests {
     #[test]
     fn fast_turns_accelerate() {
         let mut g = Gestures::new();
-        assert_eq!(g.input(Input::Rotate(1), 0), Some(Gesture::Turn(1)));
-        assert_eq!(g.input(Input::Rotate(1), 100), Some(Gesture::Turn(1)));
-        assert_eq!(g.input(Input::Rotate(1), 120), Some(Gesture::Turn(5)));
-        assert_eq!(g.input(Input::Rotate(-1), 130), Some(Gesture::Turn(-5)));
+        let turn = |g: Option<Gesture>| match g {
+            Some(Gesture::Turn(t)) => (t.steps, t.accelerated()),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(turn(g.input(Input::Rotate(1), 0)), (1, 1));
+        assert_eq!(turn(g.input(Input::Rotate(1), 100)), (1, 1));
+        assert_eq!(turn(g.input(Input::Rotate(1), 120)), (1, 5));
+        assert_eq!(turn(g.input(Input::Rotate(-1), 130)), (-1, -5));
         assert_eq!(g.input(Input::Rotate(0), 140), None);
     }
 

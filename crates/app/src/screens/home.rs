@@ -28,18 +28,21 @@ impl Home {
     }
 
     fn adjusting(&self, now_ms: u64) -> bool {
-        self.adjusted_at.is_some_and(|t| now_ms.saturating_sub(t) < ADJUST_DISPLAY_MS)
+        self.adjusted_at
+            .is_some_and(|t| now_ms.saturating_sub(t) < ADJUST_DISPLAY_MS)
     }
 
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         let locked = model.needs_pin();
         match gesture {
-            Gesture::Turn(steps) => {
+            Gesture::Turn(turn) => {
                 if locked {
                     model.show_toast("Locked");
                 } else {
                     let clock = model.clock;
-                    model.thermostat.adjust_current_target(clock, steps);
+                    model
+                        .thermostat
+                        .adjust_current_target(clock, turn.accelerated());
                     self.adjusted_at = Some(model.now_ms);
                 }
                 Nav::Stay
@@ -75,8 +78,17 @@ impl Home {
         let hw = &model.hardware;
 
         // Status bar: clock on the left, state icons on the right.
-        let clock = model.clock.map_or(format::text("--:--"), format::weekday_time);
-        draw_text_in(f, &SMALL, Rect::new(0, 0, 70, 9), clock.as_str(), Align::Left, Color::On);
+        let clock = model
+            .clock
+            .map_or(format::text("--:--"), format::weekday_time);
+        draw_text_in(
+            f,
+            &SMALL,
+            Rect::new(0, 0, 70, 9),
+            clock.as_str(),
+            Align::Left,
+            Color::On,
+        );
         let mut x = WIDTH;
         if status.heating {
             x -= 8;
@@ -86,7 +98,11 @@ impl Home {
             widgets::icon(f, &icons::FLAME_OUTLINE, Point::new(x, 0), Color::On);
         }
         x -= 11;
-        let mode_icon = if status.night { &icons::MOON } else { &icons::SUN };
+        let mode_icon = if status.night {
+            &icons::MOON
+        } else {
+            &icons::SUN
+        };
         widgets::icon(f, mode_icon, Point::new(x, 0), Color::On);
         if model.thermostat.settings().lock_enabled {
             x -= 10;
@@ -97,7 +113,11 @@ impl Home {
         // Big number: the room temperature, or the set point while adjusting.
         let adjusting = self.adjusting(model.now_ms);
         let mut big = Text::new();
-        let shown = if adjusting { Some(status_target(model)) } else { status.room };
+        let shown = if adjusting {
+            Some(status_target(model))
+        } else {
+            status.room
+        };
         match shown {
             Some(t) => {
                 let _ = write!(big, "{t}°C");
@@ -106,7 +126,14 @@ impl Home {
                 big.push_str("--.-°C");
             }
         }
-        draw_text_in(f, &LARGE, Rect::new(0, 13, WIDTH, 19), big.as_str(), Align::Center, Color::On);
+        draw_text_in(
+            f,
+            &LARGE,
+            Rect::new(0, 13, WIDTH, 19),
+            big.as_str(),
+            Align::Center,
+            Color::On,
+        );
 
         // Second line: the set point, or a label while adjusting.
         let mut line = Text::new();
@@ -115,7 +142,14 @@ impl Home {
         } else {
             let _ = write!(line, "Target {}°", status_target(model));
         }
-        draw_text_in(f, &MEDIUM, Rect::new(0, 35, WIDTH, 12), line.as_str(), Align::Center, Color::On);
+        draw_text_in(
+            f,
+            &MEDIUM,
+            Rect::new(0, 35, WIDTH, 12),
+            line.as_str(),
+            Align::Center,
+            Color::On,
+        );
 
         // Bottom line: a warning, or what sets the target.
         let warning = if hw.sensor == SensorHealth::Fault {
@@ -124,7 +158,7 @@ impl Home {
             Some("CLOCK ERROR")
         } else if hw.clock == ClockHealth::NotSet || model.clock.is_none() {
             Some("Clock not set")
-        } else if !hw.storage_ok && hw.saves > 0 {
+        } else if !hw.storage_ok {
             Some("SAVE FAILED")
         } else {
             None
@@ -134,7 +168,14 @@ impl Home {
             Some(text) => {
                 f.fill_rect(bottom, Color::On);
                 widgets::icon(f, &icons::WARNING, Point::new(1, 54), Color::Off);
-                draw_text_in(f, &SMALL, Rect::new(11, 54, WIDTH - 12, 10), text, Align::Center, Color::Off);
+                draw_text_in(
+                    f,
+                    &SMALL,
+                    Rect::new(11, 54, WIDTH - 12, 10),
+                    text,
+                    Align::Center,
+                    Color::Off,
+                );
             }
             None => {
                 let text = source_text(model, status.source);

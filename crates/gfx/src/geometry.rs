@@ -38,7 +38,12 @@ pub struct Rect {
 
 impl Rect {
     pub const fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
-        Rect { x, y, width, height }
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     /// One past the rightmost column.
@@ -74,12 +79,20 @@ impl Rect {
 
     /// The rectangle shrunk by `by` pixels on every side.
     pub const fn inset(&self, by: i32) -> Rect {
-        Rect::new(self.x + by, self.y + by, self.width - 2 * by, self.height - 2 * by)
+        Rect::new(
+            self.x + by,
+            self.y + by,
+            self.width - 2 * by,
+            self.height - 2 * by,
+        )
     }
 
     /// The center pixel (rounded towards the top-left).
     pub const fn center(&self) -> Point {
-        Point::new(self.x + (self.width - 1) / 2, self.y + (self.height - 1) / 2)
+        Point::new(
+            self.x + (self.width - 1) / 2,
+            self.y + (self.height - 1) / 2,
+        )
     }
 }
 

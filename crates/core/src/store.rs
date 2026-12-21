@@ -57,7 +57,11 @@ fn newer(a: u32, b: u32) -> bool {
 
 impl<F: Flash> Store<F> {
     pub fn new(flash: F) -> Self {
-        Store { flash, newest: None, next_seq: 1 }
+        Store {
+            flash,
+            newest: None,
+            next_seq: 1,
+        }
     }
 
     pub fn flash(&self) -> &F {
@@ -137,7 +141,10 @@ mod tests {
 
     impl NorFlash {
         fn new() -> Self {
-            NorFlash { bytes: std::vec![0xff; (SECTOR * SLOTS) as usize], writes_until_power_loss: None }
+            NorFlash {
+                bytes: std::vec![0xff; (SECTOR * SLOTS) as usize],
+                writes_until_power_loss: None,
+            }
         }
         fn tick(&mut self) -> Result<(), PowerLost> {
             match &mut self.writes_until_power_loss {
@@ -225,7 +232,10 @@ mod tests {
             if result.is_ok() {
                 assert_eq!(loaded, Some(state(210)), "cut {cut}");
             } else {
-                assert!(loaded == Some(state(200)) || loaded == Some(state(210)), "cut {cut}: {loaded:?}");
+                assert!(
+                    loaded == Some(state(200)) || loaded == Some(state(210)),
+                    "cut {cut}: {loaded:?}"
+                );
             }
         }
     }

@@ -107,9 +107,11 @@ impl Rtc {
     pub fn init<I: I2c>(&mut self, i2c: &mut I) -> Result<(), RtcError> {
         if self.chip == Chip::Ds3231 {
             let mut control = [0u8];
-            i2c.write_read(ADDRESS, &[REG_DS3231_CONTROL], &mut control).map_err(|_| RtcError::Bus)?;
+            i2c.write_read(ADDRESS, &[REG_DS3231_CONTROL], &mut control)
+                .map_err(|_| RtcError::Bus)?;
             if control[0] & EOSC != 0 {
-                i2c.write(ADDRESS, &[REG_DS3231_CONTROL, control[0] & !EOSC]).map_err(|_| RtcError::Bus)?;
+                i2c.write(ADDRESS, &[REG_DS3231_CONTROL, control[0] & !EOSC])
+                    .map_err(|_| RtcError::Bus)?;
             }
         }
         Ok(())
@@ -119,12 +121,14 @@ impl Rtc {
     /// reports a power loss since it was last set.
     pub fn now<I: I2c>(&mut self, i2c: &mut I) -> Result<DateTime, RtcError> {
         let mut regs = [0u8; 7];
-        i2c.write_read(ADDRESS, &[REG_SECONDS], &mut regs).map_err(|_| RtcError::Bus)?;
+        i2c.write_read(ADDRESS, &[REG_SECONDS], &mut regs)
+            .map_err(|_| RtcError::Bus)?;
         match self.chip {
             Chip::Ds1307 if regs[0] & CLOCK_HALT != 0 => return Err(RtcError::NotSet),
             Chip::Ds3231 => {
                 let mut status = [0u8];
-                i2c.write_read(ADDRESS, &[REG_DS3231_STATUS], &mut status).map_err(|_| RtcError::Bus)?;
+                i2c.write_read(ADDRESS, &[REG_DS3231_STATUS], &mut status)
+                    .map_err(|_| RtcError::Bus)?;
                 if status[0] & OSF != 0 {
                     return Err(RtcError::NotSet);
                 }
@@ -143,8 +147,10 @@ impl Rtc {
         i2c.write(ADDRESS, &buf).map_err(|_| RtcError::Bus)?;
         if self.chip == Chip::Ds3231 {
             let mut status = [0u8];
-            i2c.write_read(ADDRESS, &[REG_DS3231_STATUS], &mut status).map_err(|_| RtcError::Bus)?;
-            i2c.write(ADDRESS, &[REG_DS3231_STATUS, status[0] & !OSF]).map_err(|_| RtcError::Bus)?;
+            i2c.write_read(ADDRESS, &[REG_DS3231_STATUS], &mut status)
+                .map_err(|_| RtcError::Bus)?;
+            i2c.write(ADDRESS, &[REG_DS3231_STATUS, status[0] & !OSF])
+                .map_err(|_| RtcError::Bus)?;
         }
         Ok(())
     }
@@ -223,18 +229,30 @@ mod tests {
 
     #[test]
     fn impossible_dates_are_invalid() {
-        assert_eq!(decode_time(&[0, 0, 0, 1, 0x30, 0x02, 0x26]), Err(RtcError::Invalid));
-        assert_eq!(decode_time(&[0, 0, 0x24, 1, 0x01, 0x01, 0x26]), Err(RtcError::Invalid));
+        assert_eq!(
+            decode_time(&[0, 0, 0, 1, 0x30, 0x02, 0x26]),
+            Err(RtcError::Invalid)
+        );
+        assert_eq!(
+            decode_time(&[0, 0, 0x24, 1, 0x01, 0x01, 0x26]),
+            Err(RtcError::Invalid)
+        );
     }
 
     #[test]
     fn ds3231_power_loss_flag() {
-        let mut bus = FakeRtc { regs: [0; 64], ptr: 0 };
+        let mut bus = FakeRtc {
+            regs: [0; 64],
+            ptr: 0,
+        };
         bus.regs[REG_DS3231_STATUS as usize] = OSF;
         bus.regs[REG_DS3231_CONTROL as usize] = EOSC | 0x1c;
         let mut rtc = Rtc::new(Chip::Ds3231);
         rtc.init(&mut bus).unwrap();
-        assert_eq!(bus.regs[REG_DS3231_CONTROL as usize], 0x1c, "oscillator enabled on battery");
+        assert_eq!(
+            bus.regs[REG_DS3231_CONTROL as usize], 0x1c,
+            "oscillator enabled on battery"
+        );
         assert_eq!(rtc.now(&mut bus), Err(RtcError::NotSet));
         let t = time(2030, 6, 15, 8, 0, 0);
         rtc.set(&mut bus, &t).unwrap();
@@ -244,7 +262,10 @@ mod tests {
 
     #[test]
     fn ds1307_clock_halt() {
-        let mut bus = FakeRtc { regs: [0; 64], ptr: 0 };
+        let mut bus = FakeRtc {
+            regs: [0; 64],
+            ptr: 0,
+        };
         bus.regs[0] = CLOCK_HALT;
         let mut rtc = Rtc::new(Chip::Ds1307);
         rtc.init(&mut bus).unwrap();

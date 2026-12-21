@@ -49,6 +49,9 @@ pub struct Timing {
     pub save_max_delay_ms: u64,
     /// Wait after a failed save, or a failed display or sensor reset.
     pub retry_ms: u64,
+    /// The display's configuration and whole image are sent again this
+    /// often, in case the controller was reset by a supply glitch.
+    pub display_refresh_ms: u64,
 }
 
 impl Default for Timing {
@@ -61,6 +64,7 @@ impl Default for Timing {
             save_delay_ms: 5000,
             save_max_delay_ms: 30_000,
             retry_ms: 5000,
+            display_refresh_ms: 10_000,
         }
     }
 }
@@ -106,7 +110,8 @@ struct ClockState {
 impl ClockState {
     /// The current time, extrapolated from the last good reading.
     fn now(&self, now_ms: u64) -> Option<DateTime> {
-        self.last_good.map(|(t, at)| t.add_seconds((now_ms.saturating_sub(at) / 1000) as i64))
+        self.last_good
+            .map(|(t, at)| t.add_seconds((now_ms.saturating_sub(at) / 1000) as i64))
     }
 }
 
@@ -125,6 +130,7 @@ struct DisplayState {
     ready: bool,
     retry_at_ms: u64,
     next_frame_ms: u64,
+    next_refresh_ms: u64,
     contrast: Option<u8>,
 }
 
@@ -175,12 +181,18 @@ impl<B: Board, F: Flash> Firmware<B, F> {
                 health: ClockHealth::Ok,
                 next_read_ms: now,
             },
-            sensor: SensorState { driver: Htu21d::new(), last: None, errors: 0, next_start_ms: now + 20 },
+            sensor: SensorState {
+                driver: Htu21d::new(),
+                last: None,
+                errors: 0,
+                next_start_ms: now + 20,
+            },
             display: DisplayState {
                 driver: Ssd1306::new(config.display_address, config.orientation),
                 ready: false,
                 retry_at_ms: now,
                 next_frame_ms: now,
+                next_refresh_ms: now,
                 contrast: None,
             },
             save: SaveState {
@@ -394,6 +406,7 @@ impl<B: Board, F: Flash> Firmware<B, F> {
     fn init_display(&mut self, now: u64) {
         self.display.ready = self.display.driver.init(self.board.bus()).is_ok();
         self.display.contrast = None;
+        self.display.next_refresh_ms = now + self.config.timing.display_refresh_ms;
         if !self.display.ready {
             self.display.retry_at_ms = now + self.config.timing.retry_ms;
         }
@@ -414,16 +427,29 @@ impl<B: Board, F: Flash> Firmware<B, F> {
             }
         }
         self.app.render(&mut self.frame);
-        let contrast = self.app.contrast();
         let mut ok = true;
-        if self.display.contrast != Some(contrast) {
-            ok = self.display.driver.set_contrast(self.board.bus(), contrast).is_ok();
+        if now >= self.display.next_refresh_ms {
+            self.display.next_refresh_ms = now + self.config.timing.display_refresh_ms;
+            ok = self.display.driver.refresh(self.board.bus()).is_ok();
+            self.display.contrast = None;
+        }
+        let contrast = self.app.contrast();
+        if ok && self.display.contrast != Some(contrast) {
+            ok = self
+                .display
+                .driver
+                .set_contrast(self.board.bus(), contrast)
+                .is_ok();
             if ok {
                 self.display.contrast = Some(contrast);
             }
         }
         if ok {
-            ok = self.display.driver.flush(self.board.bus(), &self.frame).is_ok();
+            ok = self
+                .display
+                .driver
+                .flush(self.board.bus(), &self.frame)
+                .is_ok();
         }
         if !ok {
             // Reinitialise: the display may have lost power.

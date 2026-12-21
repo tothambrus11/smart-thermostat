@@ -93,7 +93,9 @@ impl NightMode {
         let scheduled = Self::scheduled(night, now);
         if self.is_active(night, now) {
             self.override_ = if scheduled {
-                NightOverride::ForceDay { until: now.next_occurrence(night.end) }
+                NightOverride::ForceDay {
+                    until: now.next_occurrence(night.end),
+                }
             } else {
                 NightOverride::None
             };
@@ -102,7 +104,9 @@ impl NightMode {
             self.override_ = if scheduled {
                 NightOverride::None
             } else {
-                NightOverride::ForceNight { until: now.next_occurrence(night.start) }
+                NightOverride::ForceNight {
+                    until: now.next_occurrence(night.start),
+                }
             };
             ToggleResult::NightOn
         }
@@ -139,7 +143,10 @@ mod tests {
         assert!(mode.expire(&night, at(21, 22, 0)));
         assert_eq!(mode.override_state(), NightOverride::None);
         assert!(mode.is_active(&night, at(21, 23, 0)));
-        assert!(!mode.is_active(&night, at(22, 7, 0)), "and the next morning is day again");
+        assert!(
+            !mode.is_active(&night, at(22, 7, 0)),
+            "and the next morning is day again"
+        );
     }
 
     #[test]
@@ -172,8 +179,8 @@ mod tests {
         let night = Interval::night();
         let mut mode = NightMode::default();
         mode.toggle(&night, at(21, 23, 0)); // day forced until 06:00 on the 22nd
-        // Power returns the next night at 23:00: scheduled night again, but the
-        // override's own deadline has passed.
+                                            // Power returns the next night at 23:00: scheduled night again, but the
+                                            // override's own deadline has passed.
         assert!(mode.expire(&night, at(22, 23, 0)));
         assert!(mode.is_active(&night, at(22, 23, 0)));
     }
@@ -182,11 +189,15 @@ mod tests {
     fn disabled_night_interval_ignores_the_button() {
         let mut night = Interval::night();
         night.enabled = false;
-        let mut mode = NightMode::new(NightOverride::ForceNight { until: at(25, 0, 0) });
+        let mut mode = NightMode::new(NightOverride::ForceNight {
+            until: at(25, 0, 0),
+        });
         assert!(!mode.is_active(&night, at(21, 23, 0)));
         assert_eq!(mode.toggle(&night, at(21, 23, 0)), ToggleResult::Disabled);
         assert_eq!(mode.override_state(), NightOverride::None);
-        let mut mode = NightMode::new(NightOverride::ForceDay { until: at(25, 0, 0) });
+        let mut mode = NightMode::new(NightOverride::ForceDay {
+            until: at(25, 0, 0),
+        });
         assert!(mode.expire(&night, at(21, 12, 0)));
     }
 

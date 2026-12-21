@@ -20,7 +20,10 @@ pub struct Debouncer {
 
 impl Debouncer {
     pub const fn new() -> Debouncer {
-        Debouncer { pressed: false, candidate_since: None }
+        Debouncer {
+            pressed: false,
+            candidate_since: None,
+        }
     }
 
     /// The debounced state.
@@ -40,7 +43,11 @@ impl Debouncer {
         }
         self.pressed = raw_pressed;
         self.candidate_since = None;
-        Some(if raw_pressed { Edge::Pressed } else { Edge::Released })
+        Some(if raw_pressed {
+            Edge::Pressed
+        } else {
+            Edge::Released
+        })
     }
 }
 

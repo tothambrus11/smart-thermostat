@@ -51,7 +51,10 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Timing { half_period_ns: 2500, stretch_timeout_us: 2000 }
+        Timing {
+            half_period_ns: 2500,
+            stretch_timeout_us: 2000,
+        }
     }
 }
 
@@ -72,7 +75,12 @@ where
 {
     /// Takes the pins (released) and the delay provider.
     pub fn new(sda: SDA, scl: SCL, delay: D, timing: Timing) -> Self {
-        let mut bus = BitBangI2c { sda, scl, delay, timing };
+        let mut bus = BitBangI2c {
+            sda,
+            scl,
+            delay,
+            timing,
+        };
         let _ = bus.sda.set_high();
         let _ = bus.scl.set_high();
         bus
@@ -212,7 +220,9 @@ where
     fn run(&mut self, address: u8, operations: &mut [Operation<'_>]) -> Result<()> {
         let mut previous_was_read: Option<bool> = None;
         for index in 0..operations.len() {
-            let next_is_read = operations.get(index + 1).map(|o| matches!(o, Operation::Read(_)));
+            let next_is_read = operations
+                .get(index + 1)
+                .map(|o| matches!(o, Operation::Read(_)));
             let op = &mut operations[index];
             let is_read = matches!(op, Operation::Read(_));
             if previous_was_read != Some(is_read) {
