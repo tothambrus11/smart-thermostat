@@ -1,0 +1,16 @@
+[package]
+name = "thermo-drivers"
+description = "no_std drivers for the thermostat's hardware: SSD1306, HTU21D, DS3231/DS1307, bit-banged I2C, rotary encoder and buttons"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+embedded-hal.workspace = true
+thermo-gfx.workspace = true
+thermo-core.workspace = true
+
+[lints]
+workspace = true

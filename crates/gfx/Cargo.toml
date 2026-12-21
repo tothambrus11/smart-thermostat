@@ -1,0 +1,13 @@
+[package]
+name = "thermo-gfx"
+description = "A small no_std 1-bit graphics library: frame buffer, primitives, bitmap fonts and text layout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+# The ESP8266 board crate needs the Espressif Rust toolchain and its own
+# target, so it is a separate workspace (firmware/esp8266).
+exclude = ["firmware/esp8266"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/tothambrus11/smart-thermostat"
+
+[workspace.dependencies]
+embedded-hal = "1.0"
+thermo-gfx = { path = "crates/gfx" }
+thermo-core = { path = "crates/core" }
+thermo-app = { path = "crates/app" }
+thermo-drivers = { path = "crates/drivers" }
+thermo-firmware = { path = "crates/firmware" }
+thermo-emulator = { path = "crates/emulator" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+cast_possible_truncation = "allow"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

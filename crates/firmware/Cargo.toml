@@ -1,0 +1,18 @@
+[package]
+name = "thermo-firmware"
+description = "The thermostat firmware's main loop, generic over the board: runs unchanged on the ESP8266 and in the emulator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+embedded-hal.workspace = true
+thermo-app.workspace = true
+thermo-core.workspace = true
+thermo-drivers.workspace = true
+thermo-gfx.workspace = true
+
+[lints]
+workspace = true
