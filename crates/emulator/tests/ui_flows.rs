@@ -360,3 +360,80 @@ fn menus_return_home_after_a_minute() {
     emu.run_for(61_000);
     emu.expect_text("Target 21.5°");
 }
+
+#[test]
+fn moving_an_interval_up_reorders_the_schedule() {
+    let mut emu = booted();
+    open_menu(&mut emu, "Schedule");
+    emu.click(Select);
+    for _ in 0..2 {
+        select_row(&mut emu, "Add interval");
+        emu.click(Select);
+        emu.click(Mode); // back to the schedule
+    }
+    // Make the third interval recognisable: 23.5°. Rows: Back, the night
+    // interval, interval 2, interval 3, Add interval.
+    emu.run_until(3000, |e| e.firmware().app().model().toast.is_none());
+    emu.spin(-20);
+    emu.rotate(3);
+    emu.click(Select);
+    emu.expect_text("Interval 3");
+    select_row(&mut emu, "Temperature");
+    emu.click(Select);
+    emu.rotate(5);
+    emu.click(Select);
+    emu.expect_text("23.5°");
+    select_row(&mut emu, "Move up");
+    emu.click(Select);
+    emu.expect_text("Interval 2");
+    let schedule = *emu.firmware().app().model().thermostat.schedule();
+    assert_eq!(schedule.len(), 3);
+    assert_eq!(schedule.get(1).unwrap().temperature.deci_rounded(), 235);
+    assert_eq!(schedule.get(2).unwrap().temperature.deci_rounded(), 230);
+    // The second is the first ordinary interval: it cannot move above night.
+    assert!(emu.find_text("Move up").is_none());
+    check_health(&emu);
+}
+
+#[test]
+fn a_once_interval_heats_on_its_day_only() {
+    let mut emu = booted();
+    open_menu(&mut emu, "Schedule");
+    emu.click(Select);
+    select_row(&mut emu, "Add interval");
+    emu.click(Select);
+    select_row(&mut emu, "Repeat");
+    emu.click(Select);
+    emu.rotate(2);
+    emu.expect_text("Once");
+    emu.click(Select);
+    select_row(&mut emu, "Enabled");
+    emu.click(Select);
+    emu.hold(Mode, 1000);
+    emu.run_for(500);
+    // 10:00-14:00 today.
+    emu.expect_text("Target 23.0°");
+    // Nobody touches it for hours: coarser steps make that quicker.
+    emu.poll_cost_ns = 5_000_000;
+    emu.run_for(2 * 3_600_000 + 60_000); // 14:01
+    emu.expect_text("Target 21.5°");
+    // Unplugged overnight (the clock runs on its battery): it does not come
+    // back the next day.
+    emu.power_cycle(20 * 3_600_000); // tomorrow 10:01
+    emu.run_for(60_000);
+    assert_eq!(
+        emu.rtc_time().map(|t| (t.date().day(), t.hour())),
+        Some((22, 10))
+    );
+    emu.expect_text("Target 21.5°");
+    let interval = *emu
+        .firmware()
+        .app()
+        .model()
+        .thermostat
+        .schedule()
+        .get(1)
+        .unwrap();
+    assert_eq!(interval.repeat, thermo_core::Repeat::Once);
+    check_health(&emu);
+}
