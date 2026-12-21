@@ -3,10 +3,10 @@
 
 use crate::night::{NightMode, NightOverride, ToggleResult};
 use crate::regulator::{Regulator, RegulatorConfig};
-use crate::schedule::Schedule;
+use crate::schedule::{Interval, Schedule};
 use crate::settings::{Settings, SETPOINT_MAX, SETPOINT_MIN, SETPOINT_STEP};
 use crate::temperature::Temperature;
-use crate::time::DateTime;
+use crate::time::{DateTime, TimeOfDay};
 
 /// What survives a power cycle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -72,6 +72,15 @@ pub struct Thermostat {
     limits: CycleLimits,
     revision: u32,
     status: Status,
+    /// The night window the override's end was computed for.
+    night_window: NightWindow,
+}
+
+/// The parts of the night interval an override's end depends on.
+type NightWindow = (bool, TimeOfDay, TimeOfDay);
+
+fn night_window(night: &Interval) -> NightWindow {
+    (night.enabled, night.start, night.end)
 }
 
 impl Thermostat {
@@ -91,6 +100,7 @@ impl Thermostat {
                 heating: false,
                 demand: false,
             },
+            night_window: night_window(state.schedule.night()),
         }
     }
 
@@ -151,6 +161,13 @@ impl Thermostat {
             );
         };
         let night = *self.schedule.night();
+        let window = night_window(&night);
+        if window != self.night_window {
+            self.night_window = window;
+            if self.night.retarget(&night, now) {
+                self.touch();
+            }
+        }
         if self.night.expire(&night, now) {
             self.touch();
         }
@@ -176,6 +193,7 @@ impl Thermostat {
             return ToggleResult::Disabled;
         };
         let night = *self.schedule.night();
+        self.night_window = night_window(&night);
         let before = self.night.override_state();
         let result = self.night.toggle(&night, now);
         if self.night.override_state() != before {
@@ -188,22 +206,25 @@ impl Thermostat {
     /// effect now (the active interval's, or the default temperature) by
     /// `steps` tenths of a degree. Returns the new set point.
     pub fn adjust_current_target(&mut self, now: Option<DateTime>, steps: i32) -> Temperature {
+        let step = |t: Temperature| t.stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
         let (_, source, _) = self.target_at(now);
         if let TargetSource::Interval(i) = source {
-            if let Some(interval) = self.schedule_mut().get_mut(i) {
-                interval.temperature =
-                    interval
-                        .temperature
-                        .stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
-                return interval.temperature;
+            if let Some(interval) = self.schedule.get(i) {
+                let new = step(interval.temperature);
+                // Only a real change is saved: turning past a limit is not.
+                if new != interval.temperature {
+                    if let Some(interval) = self.schedule_mut().get_mut(i) {
+                        interval.temperature = new;
+                    }
+                }
+                return new;
             }
         }
-        let settings = self.settings_mut();
-        settings.default_temperature =
-            settings
-                .default_temperature
-                .stepped(steps, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX);
-        settings.default_temperature
+        let new = step(self.settings.default_temperature);
+        if new != self.settings.default_temperature {
+            self.settings_mut().default_temperature = new;
+        }
+        new
     }
 
     /// One control step: works out the set point, applies the sensor
@@ -263,6 +284,34 @@ mod tests {
                 min_off_ms: 0,
             },
         )
+    }
+
+    #[test]
+    fn editing_the_night_window_moves_a_forced_nights_end() {
+        let mut t = thermostat();
+        t.update(0, at(15, 0), Some(deg(200)));
+        assert_eq!(t.toggle_night(at(15, 0)), ToggleResult::NightOn);
+        let n = t.schedule().night_index();
+        t.schedule_mut().get_mut(n).unwrap().start = TimeOfDay::new(23, 0).unwrap();
+        t.update(1, at(16, 0), Some(deg(200)));
+        // The forced night used to end at the old start, 22:00.
+        assert!(t.update(2, at(22, 30), Some(deg(200))).night);
+        assert!(t.update(3, at(23, 30), Some(deg(200))).night);
+        assert_eq!(t.night_override(), NightOverride::None);
+    }
+
+    #[test]
+    fn turning_past_a_limit_changes_nothing() {
+        let mut t = thermostat();
+        t.adjust_current_target(at(12, 0), 1000);
+        let r = t.revision();
+        assert_eq!(t.adjust_current_target(at(12, 0), 1), SETPOINT_MAX);
+        assert_eq!(t.revision(), r);
+        assert_eq!(
+            t.adjust_current_target(at(12, 0), -1),
+            SETPOINT_MAX.stepped(-1, SETPOINT_STEP, SETPOINT_MIN, SETPOINT_MAX)
+        );
+        assert!(t.revision() != r);
     }
 
     #[test]

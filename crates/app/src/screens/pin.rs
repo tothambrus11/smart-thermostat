@@ -34,8 +34,11 @@ pub struct PinEntry {
     purpose: PinPurpose,
     digits: [u8; 4],
     position: usize,
-    /// How long MODE has been held (for the reset progress bar).
+    /// How long MODE has been held on this screen (for the reset progress
+    /// bar): a hold that began before the screen opened counts from then.
     mode_held_ms: u64,
+    /// When the screen first ticked.
+    opened_ms: Option<u64>,
 }
 
 impl PinEntry {
@@ -45,6 +48,7 @@ impl PinEntry {
             digits: [0; 4],
             position: 0,
             mode_held_ms: 0,
+            opened_ms: None,
         }
     }
 
@@ -142,7 +146,9 @@ impl PinEntry {
     }
 
     pub fn tick(&mut self, tick: Tick, model: &mut Model) -> Nav {
-        self.mode_held_ms = tick.mode_held_ms.unwrap_or(0);
+        let opened = *self.opened_ms.get_or_insert(tick.now_ms);
+        let on_screen = tick.now_ms.saturating_sub(opened);
+        self.mode_held_ms = tick.mode_held_ms.unwrap_or(0).min(on_screen);
         if self.purpose == PinPurpose::Unlock && self.mode_held_ms >= RESET_HOLD_MS {
             model.thermostat.settings_mut().reset_pin();
             model.unlocked = true;

@@ -78,7 +78,8 @@ pub struct Model {
     /// Ask the firmware to save immediately instead of after the usual
     /// delay (after a factory reset).
     pub save_now: bool,
-    /// Whether the PIN has been entered since the menus were last left.
+    /// Whether the PIN has been entered and the device has not been idle
+    /// for [`crate::IDLE_MS`] since (idle relocks it).
     pub unlocked: bool,
     pub pin_failures: u8,
     pub pin_blocked_until: Option<u64>,

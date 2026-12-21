@@ -98,9 +98,19 @@ impl<F: Flash> Store<F> {
 
     /// Saves `state` into the slot not holding the newest record, then
     /// reads it back to verify.
+    ///
+    /// If the newest record no longer reads back as valid (it rotted since
+    /// it was written), that damaged slot is reused instead, so the other,
+    /// older copy survives until the new record is safely in place.
     pub fn save(&mut self, state: &PersistentState) -> Result<(), StoreError<F::Error>> {
         let slot = match self.newest {
-            Some(s) => (s + 1) % SLOTS,
+            Some(s) => {
+                if self.read_slot(s).is_some() {
+                    (s + 1) % SLOTS
+                } else {
+                    s
+                }
+            }
             None => 0,
         };
         let mut buf = [0xffu8; MAX_RECORD_LEN];
@@ -252,6 +262,20 @@ mod tests {
         // The next save must not overwrite the good record.
         rebooted.save(&state(230)).unwrap();
         assert_eq!(Store::new(rebooted.flash).load(), Some(state(230)));
+    }
+
+    #[test]
+    fn a_record_that_rots_during_a_session_spares_the_older_copy() {
+        let mut store = Store::new(NorFlash::new());
+        store.save(&state(200)).unwrap();
+        store.save(&state(220)).unwrap();
+        // The newest record (slot 1) rots while the device keeps running.
+        store.flash.bytes[SECTOR as usize + 20] ^= 0x01;
+        // A save cut off right after its erase must leave a valid copy.
+        store.flash.writes_until_power_loss = Some(1);
+        assert!(store.save(&state(230)).is_err());
+        store.flash.writes_until_power_loss = None;
+        assert_eq!(Store::new(store.flash).load(), Some(state(200)));
     }
 
     #[test]

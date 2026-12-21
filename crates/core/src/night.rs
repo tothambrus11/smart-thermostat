@@ -70,6 +70,28 @@ impl NightMode {
         expired
     }
 
+    /// Recomputes an override's end for a night window that was edited
+    /// while it was in force: forced day still ends when the (new) night
+    /// ends, forced night when the (new) night starts. An override the new
+    /// window makes pointless is dropped. Returns whether anything changed.
+    pub fn retarget(&mut self, night: &Interval, now: DateTime) -> bool {
+        let scheduled = Self::scheduled(night, now);
+        let new = match self.override_ {
+            NightOverride::None => NightOverride::None,
+            _ if !night.enabled => NightOverride::None,
+            NightOverride::ForceDay { .. } if scheduled => NightOverride::ForceDay {
+                until: now.next_occurrence(night.end),
+            },
+            NightOverride::ForceNight { .. } if !scheduled => NightOverride::ForceNight {
+                until: now.next_occurrence(night.start),
+            },
+            _ => NightOverride::None,
+        };
+        let changed = new != self.override_;
+        self.override_ = new;
+        changed
+    }
+
     /// Whether night mode is in effect at `now`, after overrides. Call
     /// [`NightMode::expire`] first.
     pub fn is_active(&self, night: &Interval, now: DateTime) -> bool {
@@ -120,6 +142,40 @@ mod tests {
 
     fn at(d: u8, h: u8, m: u8) -> DateTime {
         DateTime::new(Date::new(2026, 12, d).unwrap(), h, m, 0).unwrap()
+    }
+
+    #[test]
+    fn an_edited_window_moves_the_end_of_an_override() {
+        let mut night = Interval::night(); // 22:00–06:00
+        let mut mode = NightMode::default();
+        // Day forced at 23:00, then the night is made to end at 08:00:
+        // the day lasts until 08:00, not the old 06:00.
+        assert_eq!(mode.toggle(&night, at(21, 23, 0)), ToggleResult::NightOff);
+        night.end = TimeOfDay::new(8, 0).unwrap();
+        assert!(mode.retarget(&night, at(21, 23, 30)));
+        assert!(!mode.expire(&night, at(22, 6, 0)));
+        assert!(!mode.is_active(&night, at(22, 6, 0)));
+        assert!(mode.expire(&night, at(22, 8, 0)));
+
+        // Night forced at 15:00, then the night is made to start at 23:00:
+        // the forced night lasts until 23:00.
+        let mut night = Interval::night();
+        let mut mode = NightMode::default();
+        assert_eq!(mode.toggle(&night, at(21, 15, 0)), ToggleResult::NightOn);
+        night.start = TimeOfDay::new(23, 0).unwrap();
+        mode.retarget(&night, at(21, 16, 0));
+        assert!(!mode.expire(&night, at(21, 22, 30)));
+        assert!(mode.is_active(&night, at(21, 22, 30)));
+        assert!(mode.expire(&night, at(21, 23, 0)));
+
+        // A window that now covers the forced night makes it pointless.
+        let mut night = Interval::night();
+        let mut mode = NightMode::default();
+        mode.toggle(&night, at(21, 15, 0));
+        night.start = TimeOfDay::new(14, 0).unwrap();
+        assert!(mode.retarget(&night, at(21, 16, 0)));
+        assert_eq!(mode.override_state(), NightOverride::None);
+        assert!(mode.is_active(&night, at(21, 16, 0)));
     }
 
     #[test]

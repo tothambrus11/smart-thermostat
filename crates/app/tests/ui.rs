@@ -668,3 +668,37 @@ fn every_screen_renders_something() {
     }
     assert!(frames > 50);
 }
+
+#[test]
+fn heating_time_counts_while_the_knob_is_used() {
+    let mut ui = Ui::new();
+    ui.room = Some(deg(150));
+    ui.step(1000);
+    // The firmware hands input over just before each step, at the same time.
+    for _ in 0..20 {
+        ui.now += 1000;
+        ui.app.input(Input::Rotate(1), ui.now);
+        let env = ui.env();
+        ui.app.step(&env);
+    }
+    let heated = ui.model().stats.heating_ms;
+    assert!((20_000..=21_100).contains(&heated), "{heated}");
+}
+
+#[test]
+fn a_mode_hold_from_before_the_pin_screen_does_not_count() {
+    let mut ui = Ui::new();
+    ui.app.model_mut().thermostat.settings_mut().lock_enabled = true;
+    ui.input(Input::Pressed(Button::Mode));
+    ui.step(9900);
+    ui.click(Button::Select);
+    assert!(matches!(ui.app.screen(), Screen::Pin(_)));
+    ui.step(500);
+    assert!(
+        ui.model().thermostat.settings().lock_enabled,
+        "reset after 0.5 s on the PIN screen"
+    );
+    // Held on for ten seconds on the PIN screen, it does reset.
+    ui.step(9600);
+    assert!(!ui.model().thermostat.settings().lock_enabled);
+}

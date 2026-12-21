@@ -24,6 +24,9 @@ pub struct App {
     stack: [Screen; STACK_DEPTH],
     depth: usize,
     last_input_ms: u64,
+    /// When `step` last ran: input also advances `model.now_ms`, so the
+    /// heating statistics count from here.
+    last_step_ms: u64,
     dimmed: bool,
 }
 
@@ -35,6 +38,7 @@ impl App {
             stack: [Screen::Home(Home::new()); STACK_DEPTH],
             depth: 1,
             last_input_ms: 0,
+            last_step_ms: 0,
             dimmed: false,
         }
     }
@@ -65,7 +69,8 @@ impl App {
     /// and the time-driven parts of the UI. Returns the thermostat status;
     /// its `heating` is the relay state to apply.
     pub fn step(&mut self, env: &Environment) -> Status {
-        let elapsed = env.now_ms.saturating_sub(self.model.now_ms);
+        let elapsed = env.now_ms.saturating_sub(self.last_step_ms);
+        self.last_step_ms = self.last_step_ms.max(env.now_ms);
         let was_heating = self.model.thermostat.status().heating;
         self.model.now_ms = self.model.now_ms.max(env.now_ms);
         // A clock time set in the UI wins until the firmware has written it.
