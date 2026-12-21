@@ -28,6 +28,11 @@ pub struct Hardware {
     // I2C lines: each side pulls low or releases (open drain, pulled up).
     master_sda_low: bool,
     master_scl_low: bool,
+    /// When SCL last changed level.
+    scl_since_ns: u64,
+    /// The shortest time SCL stayed low, and high (bus timing check).
+    pub min_scl_low_ns: u64,
+    pub min_scl_high_ns: u64,
     /// A fault that holds SDA low (a crashed slave).
     pub sda_stuck_low: bool,
     pub engine: SlaveEngine,
@@ -57,6 +62,9 @@ impl Hardware {
             now_ns: 0,
             master_sda_low: false,
             master_scl_low: false,
+            scl_since_ns: 0,
+            min_scl_low_ns: u64::MAX,
+            min_scl_high_ns: u64::MAX,
             sda_stuck_low: false,
             engine: SlaveEngine::default(),
             display,
@@ -100,6 +108,15 @@ impl Hardware {
             self.master_scl_low = v;
         }
         let after = (self.sda(), self.scl());
+        if before.1 != after.1 {
+            let held = self.now_ns - self.scl_since_ns;
+            if before.1 {
+                self.min_scl_high_ns = self.min_scl_high_ns.min(held);
+            } else {
+                self.min_scl_low_ns = self.min_scl_low_ns.min(held);
+            }
+            self.scl_since_ns = self.now_ns;
+        }
         if before != after {
             let now = self.now_ns;
             let Hardware {
@@ -130,11 +147,35 @@ impl Hardware {
         self.watchdog_fed_ns = self.now_ns;
     }
 
+    /// How long the firmware has gone without feeding the watchdog: the
+    /// longest gap so far, or the one still running.
+    pub fn watchdog_starved_ns(&self) -> u64 {
+        let current = if self.powered {
+            self.now_ns - self.watchdog_fed_ns
+        } else {
+            0
+        };
+        self.watchdog_max_gap_ns.max(current)
+    }
+
+    /// The microcontroller resets (reset button, watchdog) while the chips
+    /// stay powered: its pins let go of the lines, wherever a transfer was.
+    pub fn mcu_reset(&mut self) {
+        let timing = (self.min_scl_low_ns, self.min_scl_high_ns);
+        self.set_line(Some(false), Some(false));
+        // Cutting a clock pulse short is the reset's doing, not a timing
+        // fault of the firmware.
+        (self.min_scl_low_ns, self.min_scl_high_ns) = timing;
+        self.set_relay(false);
+        self.watchdog_fed_ns = self.now_ns;
+    }
+
     /// Board power lost: the master lets go of the lines, the slaves reset.
     pub fn power_off(&mut self) {
         self.powered = false;
         self.master_sda_low = false;
         self.master_scl_low = false;
+        self.scl_since_ns = self.now_ns;
         self.engine.reset();
         self.set_relay(false);
     }

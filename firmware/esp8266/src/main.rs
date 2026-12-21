@@ -28,7 +28,6 @@ mod regs;
 mod rt;
 
 use board::{pins, CycleClock, CycleDelay, HardwareWatchdog, Mode, Pin};
-use thermo_drivers::bitbang;
 use thermo_drivers::encoder::Detents;
 use thermo_firmware::{Config, Firmware, PinBoard, Pins};
 
@@ -43,16 +42,17 @@ fn main() -> ! {
         mode: Pin::new(pins::D4, Mode::InputPullUp),
         relay: Pin::new(pins::D8, Mode::Output),
     };
+    let config = Config::default();
     let board = PinBoard::new(
         pins,
         CycleDelay,
-        bitbang::Timing::default(),
+        config.rtc_chip.bus_timing(),
         Detents::OnePerCycle,
         true,
         CycleClock::new(),
         watchdog,
     );
-    let mut firmware = Firmware::new(board, flash::SettingsFlash::new(), Config::default());
+    let mut firmware = Firmware::new(board, flash::SettingsFlash::new(), config);
     loop {
         firmware.poll();
     }

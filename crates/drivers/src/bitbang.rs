@@ -5,7 +5,7 @@
 //! `set_high` releases it (an external or internal pull-up raises it), and
 //! `is_high` reads the actual line level. Clock stretching by slaves is
 //! honoured up to a timeout; a slave holding SDA low is freed with the
-//! standard nine-clock recovery.
+//! standard nine-clock recovery (see [`BitBangI2c::recover`]).
 //!
 //! The delay is a parameter, so a board can do useful work in it (the
 //! thermostat samples its rotary encoder there, so no steps are lost while a
@@ -43,18 +43,31 @@ type Result<T> = core::result::Result<T, BitBangError>;
 /// Bus timing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timing {
-    /// Half an SCL period in nanoseconds (2500 ≈ 200 kHz before overhead).
+    /// Half an SCL period in nanoseconds: the shortest time SCL is low or
+    /// high (2500 ≈ 200 kHz before overhead).
     pub half_period_ns: u32,
     /// How long a slave may stretch the clock, in microseconds.
     pub stretch_timeout_us: u32,
 }
 
+impl Timing {
+    /// Fast mode (up to 400 kHz parts): SCL low and high at least 2.5 µs
+    /// each, above the 1.3 µs and 0.6 µs minimums.
+    pub const FAST: Timing = Timing {
+        half_period_ns: 2500,
+        stretch_timeout_us: 2000,
+    };
+    /// Standard mode (100 kHz parts such as the DS1307): SCL low and high
+    /// at least 5 µs each, above the 4.7 µs and 4.0 µs minimums.
+    pub const STANDARD: Timing = Timing {
+        half_period_ns: 5000,
+        stretch_timeout_us: 2000,
+    };
+}
+
 impl Default for Timing {
     fn default() -> Self {
-        Timing {
-            half_period_ns: 2500,
-            stretch_timeout_us: 2000,
-        }
+        Timing::FAST
     }
 }
 
@@ -132,6 +145,9 @@ where
 
     fn start(&mut self) -> Result<()> {
         self.sda_high()?;
+        // For a repeated START, SCL has just gone low: keep it low for the
+        // minimum low time before raising it.
+        self.half();
         self.scl_high()?;
         self.half();
         if !self.sda_is_high()? {
@@ -199,22 +215,34 @@ where
         Ok(byte)
     }
 
-    /// Frees a bus whose SDA is held low by a slave stuck mid-byte: clocks
-    /// SCL until the slave lets go (at most nine times), then sends STOP.
+    /// Frees a bus that a slave left mid-transfer (after a reset of this
+    /// chip, say): clocks SCL until SDA is released (at most nine times),
+    /// then sends START and STOP, which reset every slave's interface.
+    ///
+    /// SDA being high is not enough on its own: a slave sending a '1' also
+    /// leaves it high, and would drive the next bit as soon as SCL falls.
+    /// So the START and STOP are made while SCL stays high.
     pub fn recover(&mut self) -> Result<()> {
         self.sda_high()?;
         for _ in 0..9 {
+            self.scl_high()?;
+            self.half();
             if self.sda_is_high()? {
-                break;
+                self.sda_low()?;
+                self.half();
+                self.sda_high()?;
+                self.half();
+                return if self.sda_is_high()? {
+                    Ok(())
+                } else {
+                    Err(BitBangError::ArbitrationLoss)
+                };
             }
             self.scl_low()?;
             self.half();
-            self.scl_high()?;
-            self.half();
         }
-        self.scl_low()?;
-        self.half();
-        self.stop()
+        self.scl_high()?;
+        Err(BitBangError::ArbitrationLoss)
     }
 
     fn run(&mut self, address: u8, operations: &mut [Operation<'_>]) -> Result<()> {

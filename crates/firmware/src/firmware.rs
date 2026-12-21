@@ -105,6 +105,10 @@ struct ClockState {
     failures: u32,
     health: ClockHealth,
     next_read_ms: u64,
+    /// The user set a time that the chip has not stored yet. While set,
+    /// the chip is written, not read: what it holds is stale or half
+    /// written.
+    write_pending: bool,
 }
 
 impl ClockState {
@@ -180,6 +184,7 @@ impl<B: Board, F: Flash> Firmware<B, F> {
                 failures: 0,
                 health: ClockHealth::Ok,
                 next_read_ms: now,
+                write_pending: false,
             },
             sensor: SensorState {
                 driver: Htu21d::new(),
@@ -280,6 +285,10 @@ impl<B: Board, F: Flash> Firmware<B, F> {
             return;
         }
         self.clock.next_read_ms = now + self.config.timing.rtc_period_ms;
+        if self.clock.write_pending {
+            self.store_clock(now);
+            return;
+        }
         match self.clock.rtc.now(self.board.bus()) {
             Ok(time) => {
                 self.clock.last_good = Some((time, now));
@@ -292,30 +301,49 @@ impl<B: Board, F: Flash> Firmware<B, F> {
                 self.clock.failures = 0;
                 self.clock.health = ClockHealth::NotSet;
             }
-            Err(RtcError::Bus) => {
-                self.clock.failures += 1;
-                if self.clock.failures >= RTC_FAILURE_LIMIT {
-                    self.clock.health = ClockHealth::Fault;
-                }
-            }
+            Err(RtcError::Bus) => self.clock_failed(),
+        }
+    }
+
+    fn clock_failed(&mut self) {
+        self.clock.failures += 1;
+        if self.clock.failures >= RTC_FAILURE_LIMIT {
+            self.clock.health = ClockHealth::Fault;
         }
     }
 
     fn write_clock(&mut self, time: DateTime, now: u64) {
-        // Keep the new time even if the chip cannot store it: the
-        // thermostat runs on the extrapolated time meanwhile.
+        // Keep the new time even if the chip cannot store it yet: the
+        // thermostat runs on the extrapolated time, and the write is retried
+        // on every clock poll until it succeeds.
         self.clock.last_good = Some((time, now));
+        self.clock.write_pending = true;
+        self.clock.next_read_ms = now + self.config.timing.rtc_period_ms;
+        if !self.store_clock(now) {
+            self.app.model_mut().show_toast("Clock chip error");
+        }
+    }
+
+    /// Writes the current time to the chip; returns whether that worked.
+    fn store_clock(&mut self, now: u64) -> bool {
+        let Some(time) = self.clock.now(now) else {
+            self.clock.write_pending = false;
+            return true;
+        };
         match self.clock.rtc.set(self.board.bus(), &time) {
             Ok(()) => {
+                // Restart the extrapolation where the chip's seconds start.
+                self.clock.last_good = Some((time, now));
+                self.clock.write_pending = false;
                 self.clock.failures = 0;
                 self.clock.health = ClockHealth::Ok;
+                true
             }
             Err(_) => {
-                self.clock.health = ClockHealth::Fault;
-                self.app.model_mut().show_toast("Clock chip error");
+                self.clock_failed();
+                false
             }
         }
-        self.clock.next_read_ms = now + self.config.timing.rtc_period_ms;
     }
 
     fn poll_sensor(&mut self, now: u64) {

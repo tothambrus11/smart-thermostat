@@ -10,7 +10,6 @@ use std::cell::{Ref, RefCell, RefMut};
 use std::rc::Rc;
 use thermo_app::Button;
 use thermo_core::DateTime;
-use thermo_drivers::bitbang;
 use thermo_drivers::ds3231::Chip;
 use thermo_drivers::encoder::Detents;
 use thermo_firmware::{Config, Firmware, PinBoard, Pins};
@@ -132,7 +131,7 @@ impl Emulator {
         let board = PinBoard::new(
             pins,
             SimDelay::new(hw.clone()),
-            bitbang::Timing::default(),
+            self.options.config.rtc_chip.bus_timing(),
             Detents::OnePerCycle,
             true,
             SimTimer::new(hw.clone()),
@@ -180,6 +179,26 @@ impl Emulator {
         }
         self.flash.restore_power();
         self.boot();
+    }
+
+    /// Resets the microcontroller (its reset button, or the watchdog) at
+    /// this instant. The chips keep their power and their state, so one
+    /// may be left mid-transfer.
+    pub fn reset_mcu(&mut self) {
+        self.firmware = None;
+        self.hw.borrow_mut().mcu_reset();
+        self.boot();
+    }
+
+    /// A probe on one of the board's pins, to drive or read it from a test
+    /// as another device on the line would.
+    pub fn probe(&self, id: PinId) -> SimPin {
+        SimPin::new(self.hw.clone(), id)
+    }
+
+    /// A delay that advances the emulated time, for driving probes.
+    pub fn probe_delay(&self) -> SimDelay {
+        SimDelay::new(self.hw.clone())
     }
 
     pub fn is_powered(&self) -> bool {

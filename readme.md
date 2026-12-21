@@ -39,7 +39,15 @@ A Wemos D1 mini (ESP8266, 4 MB flash) with, on one I2C bus:
 | D8 | 15 | relay driver (high = heating) |
 
 This is the wiring of the original Arduino firmware, which is kept in
-[`legacy/`](legacy).
+[`legacy/`](legacy). Points to watch:
+
+- D4 and D8 are boot-mode pins. Holding MODE while the board resets stops it
+  from booting, and the relay input must not pull D8 high (drive the relay
+  through a transistor rather than an opto-isolated module with its own
+  pull-up).
+- The ESP8266 is not 5 V tolerant. Many DS3231 boards pull SDA and SCL up to
+  their supply, so power them from 3.3 V.
+- With a DS1307 the whole bus runs at 100 kHz, as that chip requires.
 
 ## Using it
 

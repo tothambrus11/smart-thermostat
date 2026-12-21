@@ -24,8 +24,9 @@ pub fn booted_with(options: Options) -> Emulator {
     emu
 }
 
-/// Checks that nothing went wrong on the bus or with the display, and
-/// that the firmware fed the watchdog in time.
+/// Checks that nothing went wrong on the bus or with the display, that the
+/// bus kept the clock chip's timing, and that the firmware fed the watchdog
+/// in time.
 #[track_caller]
 pub fn check_health(emu: &Emulator) {
     let hw = emu.hardware();
@@ -39,10 +40,22 @@ pub fn check_health(emu: &Emulator) {
         "bus violations: {:?}",
         hw.engine.violations
     );
+    let starved = hw.watchdog_starved_ns();
     assert!(
-        hw.watchdog_max_gap_ns < thermo_emulator::hardware::WATCHDOG_NS,
+        starved < thermo_emulator::hardware::WATCHDOG_NS,
         "watchdog starved for {} ms",
-        hw.watchdog_max_gap_ns / 1_000_000
+        starved / 1_000_000
+    );
+    // tLOW and tHIGH minimums: standard mode for the DS1307, else fast.
+    let (low, high) = match hw.rtc.chip {
+        thermo_drivers::ds3231::Chip::Ds1307 => (4700, 4000),
+        thermo_drivers::ds3231::Chip::Ds3231 => (1300, 600),
+    };
+    assert!(
+        hw.min_scl_low_ns >= low && hw.min_scl_high_ns >= high,
+        "SCL low for {} ns, high for {} ns",
+        hw.min_scl_low_ns,
+        hw.min_scl_high_ns
     );
 }
 

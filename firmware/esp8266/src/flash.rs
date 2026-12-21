@@ -22,7 +22,18 @@ extern "C" {
     fn SPIEraseSector(sector: u32) -> i32;
     fn SPIRead(address: u32, dst: *mut u32, len: u32) -> i32;
     fn SPIWrite(address: u32, src: *const u32, len: u32) -> i32;
+    fn SPIParamCfg(
+        device_id: u32,
+        chip_size: u32,
+        block_size: u32,
+        sector_size: u32,
+        page_size: u32,
+        status_mask: u32,
+    ) -> u32;
 }
+
+/// The Wemos D1 mini's flash size.
+const CHIP_SIZE: u32 = 4 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Op {
@@ -67,7 +78,13 @@ pub enum FlashError {
 pub struct SettingsFlash(());
 
 impl SettingsFlash {
+    /// Tells the ROM routines the flash's geometry. They refuse addresses
+    /// past the chip size they were given, which nothing else sets when the
+    /// firmware runs without the Espressif SDK (esptool sets it the same
+    /// way before flashing).
     pub fn new() -> SettingsFlash {
+        // SAFETY: only fills in the ROM's flash description in RAM.
+        unsafe { SPIParamCfg(0, CHIP_SIZE, 64 * 1024, SECTOR_SIZE, 256, 0xFFFF) };
         SettingsFlash(())
     }
 

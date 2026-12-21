@@ -66,7 +66,8 @@ unsafe extern "C" fn start() -> ! {
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
-    // The relay pin is low after the watchdog's reset, which follows.
+    // Drop the relay now: the watchdog reset that follows takes about 3.4 s
+    // (the relay pin is low after it).
     crate::board::relay_off();
     loop {}
 }

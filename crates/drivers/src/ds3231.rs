@@ -27,6 +27,17 @@ pub enum Chip {
     Ds1307,
 }
 
+impl Chip {
+    /// The bus timing the chip needs: the DS1307 is a 100 kHz part, and
+    /// the whole bus has to run at its pace.
+    pub fn bus_timing(self) -> crate::bitbang::Timing {
+        match self {
+            Chip::Ds3231 => crate::bitbang::Timing::FAST,
+            Chip::Ds1307 => crate::bitbang::Timing::STANDARD,
+        }
+    }
+}
+
 /// Why the time could not be read or set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RtcError {

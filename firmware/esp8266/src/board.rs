@@ -161,7 +161,7 @@ impl DelayNs for CycleDelay {
     }
 }
 
-/// The hardware watchdog: resets the chip unless fed every 1.7 s or so.
+/// The hardware watchdog: resets the chip about 3.4 s after the last feed.
 #[derive(Debug)]
 pub struct HardwareWatchdog(());
 

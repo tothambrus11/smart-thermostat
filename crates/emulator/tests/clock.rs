@@ -51,6 +51,29 @@ fn clock_chip_failure_keeps_time_and_warns() {
 }
 
 #[test]
+fn a_time_set_while_the_chip_is_unplugged_is_stored_once_it_is_back() {
+    let mut emu = booted();
+    emu.hardware_mut().rtc.connected = false;
+    emu.run_for(2000);
+    open_menu(&mut emu, "Clock");
+    for _ in 0..4 {
+        emu.click(Select);
+    }
+    emu.rotate(2);
+    emu.click(Select);
+    emu.click(Select);
+    emu.expect_text("Clock chip error");
+    emu.hardware_mut().rtc.connected = true;
+    emu.run_for(3000);
+    assert_eq!(emu.rtc_time().unwrap().hour(), 14);
+    emu.hold(Mode, 1000);
+    emu.expect_text("Mon 14:00");
+    emu.power_cycle(1000);
+    emu.run_for(3000);
+    emu.expect_text("Mon 14:00");
+}
+
+#[test]
 fn clock_survives_power_cuts_on_its_battery() {
     let mut emu = booted();
     emu.power_cycle(3_600_000);
