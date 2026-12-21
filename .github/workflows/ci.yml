@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests, no_std)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml selects stable with rustfmt, clippy and the
+      # thumbv6m and musl targets; rustup installs them on first use.
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked
+      - name: Tests (unit, UI and emulator suites)
+        run: cargo test --workspace --locked
+      - name: The device crates build without std
+        run: cargo build --locked --target thumbv6m-none-eabi -p thermo-gfx -p thermo-core -p thermo-drivers -p thermo-app -p thermo-firmware
+      - name: Docs
+        run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  esp8266:
+    name: ESP8266 firmware
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/esp
+          key: esp-toolchain-${{ hashFiles('scripts/install-esp-toolchain.sh') }}
+      - name: Install the Espressif Rust toolchain and linker
+        run: scripts/install-esp-toolchain.sh ~/.local/esp
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: firmware/esp8266
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install esptool==4.8.1
+      - name: Format
+        working-directory: firmware/esp8266
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: firmware/esp8266
+        run: cargo clippy --release --locked
+      - name: Build the flash images
+        run: scripts/build-esp8266.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thermo-esp8266
+          path: dist/esp8266/
+
+  web:
+    name: Browser emulator (QEMU-WebAssembly, Playwright)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: .cache/vm
+          key: vm-${{ hashFiles('scripts/fetch-vm.sh') }}
+      - name: Build the page, the simulator and the VM
+        run: scripts/build-web.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Playwright
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        working-directory: web
+        run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: web/test-results/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  pages:
+    name: Publish the emulator on GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [rust, esp8266, web]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

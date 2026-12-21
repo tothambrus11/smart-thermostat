@@ -3,7 +3,6 @@ name = "thermo-esp8266"
 description = "The thermostat firmware for the Wemos D1 mini (ESP8266), without the Espressif SDK"
 version = "2.0.0"
 edition = "2021"
-license = "MIT"
 publish = false
 
 # Built with the Espressif Rust toolchain for xtensa-esp8266-none-elf, so it is

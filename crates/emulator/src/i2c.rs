@@ -2,7 +2,7 @@
 //! that turns line edges into byte-level calls on the attached targets.
 //!
 //! The firmware's bit-banged master drives these lines through
-//! [`crate::SimPin`]s, so the emulator checks the master's protocol
+//! [`crate::hardware::SimPin`]s, so the emulator checks the master's protocol
 //! (START, STOP, acknowledges, repeated starts) as a real bus would.
 
 /// A device on the bus, at byte level.

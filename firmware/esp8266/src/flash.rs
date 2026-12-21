@@ -106,7 +106,12 @@ impl Flash for SettingsFlash {
             let lead = if done == 0 { skip } else { 0 };
             let bytes = (CHUNK_WORDS * 4 - lead).min(buf.len() - done);
             let read_len = (lead + bytes).div_ceil(4) * 4;
-            rom(with_cache_off(Op::Read, word_address, words.as_mut_ptr(), read_len as u32))?;
+            rom(with_cache_off(
+                Op::Read,
+                word_address,
+                words.as_mut_ptr(),
+                read_len as u32,
+            ))?;
             for i in 0..bytes {
                 let at = lead + i;
                 buf[done + i] = words[at / 4].to_le_bytes()[at % 4];
@@ -118,7 +123,7 @@ impl Flash for SettingsFlash {
     }
 
     fn erase_sector(&mut self, offset: u32) -> Result<(), FlashError> {
-        if offset % SECTOR_SIZE != 0 {
+        if !offset.is_multiple_of(SECTOR_SIZE) {
             return Err(FlashError::OutOfRange);
         }
         let address = Self::check(offset, SECTOR_SIZE as usize)?;
@@ -127,7 +132,7 @@ impl Flash for SettingsFlash {
 
     fn write(&mut self, offset: u32, data: &[u8]) -> Result<(), FlashError> {
         let address = Self::check(offset, data.len())?;
-        if address % 4 != 0 || data.len() % 4 != 0 {
+        if !address.is_multiple_of(4) || !data.len().is_multiple_of(4) {
             return Err(FlashError::OutOfRange);
         }
         for (i, chunk) in data.chunks(CHUNK_WORDS * 4).enumerate() {
@@ -136,7 +141,12 @@ impl Flash for SettingsFlash {
                 *w = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
             }
             let at = address + (i * CHUNK_WORDS * 4) as u32;
-            rom(with_cache_off(Op::Write, at, words.as_mut_ptr(), chunk.len() as u32))?;
+            rom(with_cache_off(
+                Op::Write,
+                at,
+                words.as_mut_ptr(),
+                chunk.len() as u32,
+            ))?;
         }
         Ok(())
     }

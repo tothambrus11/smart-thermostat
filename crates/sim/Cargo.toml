@@ -2,9 +2,9 @@
 name = "thermo-sim"
 description = "Interactive thermostat simulator: the emulator in real time, driven by a line protocol on stdin and stdout"
 version.workspace = true
+publish.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
 repository.workspace = true
 
 [dependencies]

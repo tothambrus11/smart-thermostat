@@ -21,7 +21,7 @@ pub mod room;
 pub mod screen;
 pub mod snapshot;
 
-pub use emulator::{EmuBoard, EmuFirmware, Emulator, Options};
+pub use emulator::{EmuBoard, EmuFirmware, Emulator, Options, MIN_PRESS_MS};
 pub use flash::SimFlash;
 pub use hardware::Hardware;
 pub use thermo_app::Button;

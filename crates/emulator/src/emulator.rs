@@ -302,7 +302,7 @@ impl Emulator {
     }
 
     /// Releases `button` without running the firmware, at least
-    /// [`MIN_PRESS_MS`] after [`Emulator::queue_down`] pressed it.
+    /// `MIN_PRESS_MS` after [`Emulator::queue_down`] pressed it.
     pub fn queue_up(&mut self, button: Button) {
         let pressed = self.queued_press_ns[button_index(button)];
         let start = (self.now_ns() + MS).max(pressed + MIN_PRESS_MS * MS);
