@@ -1,0 +1,33 @@
+[package]
+name = "thermo-esp8266"
+description = "The thermostat firmware for the Wemos D1 mini (ESP8266), without the Espressif SDK"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Built with the Espressif Rust toolchain for xtensa-esp8266-none-elf, so it is
+# not a member of the main workspace (see README.md).
+[workspace]
+
+[dependencies]
+embedded-hal = "1.0"
+thermo-app = { path = "../../crates/app" }
+thermo-core = { path = "../../crates/core" }
+thermo-drivers = { path = "../../crates/drivers" }
+thermo-firmware = { path = "../../crates/firmware" }
+
+[profile.release]
+# "s" and 2 make LLVM's Xtensa backend fail with "Cannot scavenge register
+# without an emergency spill slot" on the large frames LTO produces.
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = true
+
+# The startup code runs before the flash cache is on and must not call into
+# flash: everything it uses has to be inlined, also in debug builds.
+[profile.dev]
+opt-level = "z"
+panic = "abort"
