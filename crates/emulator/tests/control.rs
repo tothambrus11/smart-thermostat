@@ -104,9 +104,11 @@ fn corrupted_readings_are_rejected() {
         room: 15.0,
         ..Options::default()
     });
-    emu.run_for(3000);
+    // Heating: the room is cold. Readings that were believed would keep it
+    // on; rejected ones go stale, and stale readings turn it off.
+    emu.run_for(120_000);
+    assert!(emu.relay());
     emu.hardware_mut().sensor.fault = SensorFault::BadChecksum;
-    emu.hardware_mut().sensor.temperature = 30.0;
     emu.run_for(40_000);
     assert!(!emu.relay());
     assert!(emu.firmware().app().model().hardware.sensor_errors > 5);

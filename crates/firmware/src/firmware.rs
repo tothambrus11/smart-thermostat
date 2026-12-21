@@ -47,6 +47,11 @@ pub struct Timing {
     pub save_delay_ms: u64,
     /// ...or at the latest this long after the first unsaved change.
     pub save_max_delay_ms: u64,
+    /// Saving stalls the firmware (erasing takes 45-400 ms), during which
+    /// the knob is not watched: it waits until the controls have been
+    /// still this long. Once `save_max_delay_ms` has passed twice over, it
+    /// goes ahead regardless.
+    pub save_quiet_ms: u64,
     /// Wait after a failed save, or a failed display or sensor reset.
     pub retry_ms: u64,
     /// The display's configuration and whole image are sent again this
@@ -63,6 +68,7 @@ impl Default for Timing {
             frame_period_ms: 50,
             save_delay_ms: 5000,
             save_max_delay_ms: 30_000,
+            save_quiet_ms: 1000,
             retry_ms: 5000,
             display_refresh_ms: 10_000,
         }
@@ -146,6 +152,8 @@ struct SaveState {
     retry_at_ms: u64,
     ok: bool,
     saves: u32,
+    /// When the controls were last used.
+    last_input_ms: u64,
 }
 
 /// The firmware: application, drivers and schedules.
@@ -206,6 +214,7 @@ impl<B: Board, F: Flash> Firmware<B, F> {
                 retry_at_ms: 0,
                 ok: true,
                 saves: 0,
+                last_input_ms: 0,
             },
             frame: Frame::new(),
             relay: false,
@@ -255,6 +264,7 @@ impl<B: Board, F: Flash> Firmware<B, F> {
 
         while let Some(input) = self.board.poll_input(now) {
             self.app.input(input, now);
+            self.save.last_input_ms = now;
         }
 
         self.poll_clock(now);
@@ -406,9 +416,13 @@ impl<B: Board, F: Flash> Firmware<B, F> {
         let Some((first, last)) = self.save.dirty else {
             return;
         };
+        let quiet = now.saturating_sub(self.save.last_input_ms) >= timing.save_quiet_ms;
+        let deadline = now.saturating_sub(first);
         let due = forced
-            || now.saturating_sub(last) >= timing.save_delay_ms
-            || now.saturating_sub(first) >= timing.save_max_delay_ms;
+            || deadline >= timing.save_max_delay_ms * 2
+            || (quiet
+                && (now.saturating_sub(last) >= timing.save_delay_ms
+                    || deadline >= timing.save_max_delay_ms));
         if due && (forced || now >= self.save.retry_at_ms) {
             self.poll_save_now(now);
         }

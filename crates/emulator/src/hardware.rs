@@ -177,6 +177,8 @@ impl Hardware {
         self.master_scl_low = false;
         self.scl_since_ns = self.now_ns;
         self.engine.reset();
+        // The display goes dark with its supply.
+        self.display.power_cycle(0);
         self.set_relay(false);
     }
 }

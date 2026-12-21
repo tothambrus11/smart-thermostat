@@ -11,14 +11,49 @@ pub fn at(y: u16, mo: u8, d: u8, h: u8, mi: u8) -> DateTime {
     DateTime::new(Date::new(y, mo, d).unwrap(), h, mi, 0).unwrap()
 }
 
+/// An emulated thermostat whose health ([`check_health`]) is checked when
+/// the test ends, unless the test failed already.
+pub struct Device {
+    emu: Emulator,
+}
+
+impl Device {
+    pub fn new(options: Options) -> Device {
+        Device {
+            emu: Emulator::new(options),
+        }
+    }
+}
+
+impl std::ops::Deref for Device {
+    type Target = Emulator;
+    fn deref(&self) -> &Emulator {
+        &self.emu
+    }
+}
+
+impl std::ops::DerefMut for Device {
+    fn deref_mut(&mut self) -> &mut Emulator {
+        &mut self.emu
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            check_health(&self.emu);
+        }
+    }
+}
+
 /// A thermostat that has booted and settled, Monday 2026-12-21 12:00, room
 /// at 20 °C.
-pub fn booted() -> Emulator {
+pub fn booted() -> Device {
     booted_with(Options::default())
 }
 
-pub fn booted_with(options: Options) -> Emulator {
-    let mut emu = Emulator::new(options);
+pub fn booted_with(options: Options) -> Device {
+    let mut emu = Device::new(options);
     emu.run_for(3000);
     check_health(&emu);
     emu

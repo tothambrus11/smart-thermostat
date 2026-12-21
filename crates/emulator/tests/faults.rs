@@ -12,10 +12,22 @@ fn display_reconnected_is_reinitialised() {
     let seed = 99;
     emu.hardware_mut().display.power_cycle(seed);
     emu.hardware_mut().display.connected = true;
-    // Repaired by the next periodic refresh.
+    // Its NACKs told the firmware, which initialises it again.
     emu.run_for(11_000);
     emu.expect_text("Target 21.5°");
     check_health(&emu);
+}
+
+#[test]
+fn a_display_that_reset_silently_is_repaired_by_the_refresh() {
+    let mut emu = booted();
+    // A glitch on its supply resets it without any failed transfer.
+    emu.hardware_mut().display.power_cycle(7);
+    emu.run_for(500);
+    assert!(!emu.hardware().display.is_lit());
+    emu.run_for(10_500);
+    assert!(emu.hardware().display.is_lit());
+    emu.expect_text("Target 21.5°");
 }
 
 /// Starts reading the clock chip's hours register (12 h = 0x12) by hand and
@@ -153,10 +165,25 @@ fn relay_is_off_while_booting() {
     });
     emu.run_for(120_000);
     assert!(emu.relay());
-    emu.power_cycle(1000);
-    assert!(!emu.relay(), "off after power-up");
-    emu.run_for(5000);
-    assert!(!emu.relay(), "the minimum off time applies after boot");
-    emu.run_for(120_000);
+    emu.power_off();
+    assert!(!emu.shows("Target"), "the screen goes dark");
+    emu.run_for(1000);
+    let boot = emu.now_ns();
+    emu.power_on();
+    emu.run_for(125_000);
     assert!(emu.relay());
+    // The relay stayed off for the minimum off time after boot: the
+    // firmware never switched it on earlier, even briefly.
+    let first_on = emu
+        .hardware()
+        .relay_log
+        .iter()
+        .find(|e| e.on && e.at_ns >= boot)
+        .map(|e| e.at_ns)
+        .unwrap();
+    assert!(
+        first_on - boot >= 120_000_000_000,
+        "on {} ms after boot",
+        (first_on - boot) / 1_000_000
+    );
 }

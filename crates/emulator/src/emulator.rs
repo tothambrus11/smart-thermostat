@@ -101,9 +101,12 @@ impl Emulator {
             RtcModel::new(options.rtc_chip, options.start, 0),
             RoomModel::new(options.room, options.outside),
         );
+        let hw = Rc::new(RefCell::new(hw));
+        let flash = SimFlash::new(2);
+        flash.attach_clock(hw.clone());
         let mut emu = Emulator {
-            hw: Rc::new(RefCell::new(hw)),
-            flash: SimFlash::new(2),
+            hw,
+            flash,
             options,
             firmware: None,
             poll_cost_ns: 500_000,

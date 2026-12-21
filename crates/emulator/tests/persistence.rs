@@ -57,6 +57,24 @@ fn saving_waits_for_the_user_to_finish() {
 }
 
 #[test]
+fn turning_through_the_save_deadline_loses_no_detents() {
+    let mut emu = booted();
+    let start = default_temperature(&emu);
+    // Back and forth for 40 s, past the 30 s deadline for saving: an erase
+    // stalls the firmware, which then would miss the knob's steps.
+    emu.queue_rotate(1, 80);
+    for _ in 0..250 {
+        emu.queue_rotate(1, 80);
+        emu.queue_rotate(-1, 80);
+    }
+    emu.run_for(40_500);
+    assert_eq!(default_temperature(&emu), start + 1);
+    assert_eq!(emu.flash().erases(), 0, "no save while turning");
+    emu.run_for(2000);
+    assert_eq!(emu.flash().erases(), 1, "saved once the knob rests");
+}
+
+#[test]
 fn a_power_cut_at_any_point_of_a_save_keeps_old_or_new_settings() {
     let mut emu = booted();
     set_default(&mut emu, 190);

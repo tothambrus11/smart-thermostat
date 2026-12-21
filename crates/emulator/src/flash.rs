@@ -2,11 +2,18 @@
 //! Power can be cut after a number of written bytes, to test that saving
 //! survives losing power at any moment.
 
+use crate::hardware::Shared;
 use std::cell::RefCell;
 use std::rc::Rc;
 use thermo_core::store::Flash;
 
 pub const SECTOR_SIZE: u32 = 4096;
+
+/// How long erasing a sector takes (typical for the D1 mini's 4 MB parts;
+/// the maximum is about 400 ms). The firmware does nothing else meanwhile.
+pub const ERASE_NS: u64 = 45_000_000;
+/// How long programming takes, per byte (0.7 ms per 256-byte page).
+pub const WRITE_NS_PER_BYTE: u64 = 2_700;
 
 #[derive(Debug)]
 struct Inner {
@@ -16,6 +23,8 @@ struct Inner {
     erases: u64,
     /// A simulated wear-out: erasing or writing fails.
     broken: bool,
+    /// The board whose time erasing and writing take.
+    clock: Option<Shared>,
 }
 
 /// Flash memory shared between the running firmware and the test, so it
@@ -44,7 +53,20 @@ impl SimFlash {
                 power_lost: false,
                 erases: 0,
                 broken: false,
+                clock: None,
             })),
+        }
+    }
+
+    /// Makes erasing and writing take time on `hw`'s clock, as they do on
+    /// the chip, where the firmware stalls meanwhile.
+    pub fn attach_clock(&self, hw: Shared) {
+        self.inner.borrow_mut().clock = Some(hw);
+    }
+
+    fn take_time(i: &Inner, ns: u64) {
+        if let Some(hw) = &i.clock {
+            hw.borrow_mut().advance(ns);
         }
     }
 
@@ -128,6 +150,7 @@ impl Flash for SimFlash {
             .ok_or(FlashError::OutOfRange)?;
         sector.fill(0xff);
         i.erases += 1;
+        Self::take_time(&i, ERASE_NS);
         Ok(())
     }
 
@@ -148,6 +171,7 @@ impl Flash for SimFlash {
             Self::spend(&mut i)?;
             i.bytes[start + k] &= b;
         }
+        Self::take_time(&i, data.len() as u64 * WRITE_NS_PER_BYTE);
         Ok(())
     }
 }
