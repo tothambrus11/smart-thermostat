@@ -28,7 +28,11 @@ async function until(what, check, timeout = 30_000) {
     const end = Date.now() + timeout;
     let last;
     while (Date.now() < end) {
-        last = await check();
+        // A check that never answers must not hang the suite.
+        let timer;
+        const expired = new Promise((resolve) => { timer = setTimeout(resolve, end - Date.now(), null); });
+        last = await Promise.race([check(), expired]);
+        clearTimeout(timer);
         if (last) return last;
         await sleep(100);
     }
@@ -110,6 +114,36 @@ describe('browser emulator', () => {
             await sleep(220);
         }
         await until('target back to 21.5', async () => (await state()).target === '21.5');
+    });
+
+    test('a wheel notch is one detent, and dragging the ring turns one way', async () => {
+        await wake();
+        // Firefox reports lines (3 per notch), Chromium on Windows ~100 px.
+        for (const [deltaY, deltaMode] of [[-3, 1], [-100, 0]]) {
+            await page.evaluate(([deltaY, deltaMode]) => {
+                document.getElementById('knob').dispatchEvent(
+                    new WheelEvent('wheel', { deltaY, deltaMode, bubbles: true, cancelable: true }));
+            }, [deltaY, deltaMode]);
+            await sleep(220);
+        }
+        await until('target 21.7', async () => (await state()).target === '21.7');
+        // A circle and a half clockwise around the knob's centre: 30 detents
+        // of 18°, slowly enough not to accelerate.
+        const box = await page.locator('#knob').boundingBox();
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        const r = box.width / 2 - 4;
+        const at = (deg) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
+        await page.mouse.move(...at(0));
+        await page.mouse.down();
+        for (let deg = 6; deg <= 540 + 6; deg += 6) {
+            await page.mouse.move(...at(deg));
+            await sleep(deg % 18 === 6 ? 90 : 5);
+        }
+        await page.mouse.up();
+        await until('target 24.7', async () => (await state()).target === '24.7', 10_000);
+        await turn(-32);
+        await until('target 21.5', async () => (await state()).target === '21.5');
     });
 
     test('MODE toggles night mode', async () => {

@@ -6,7 +6,7 @@
 //! |----------------------------|-------------------------------------------|
 //! | `down select` / `down mode` | presses a button and keeps it down       |
 //! | `up select` / `up mode`     | releases it                              |
-//! | `rotate <n> [ms]`          | turns the knob by n detents (± = cw/ccw), ms apart (default 100) |
+//! | `rotate <n> [ms]`          | turns the knob by n detents (± = cw/ccw), ms apart (default 100, at least 10) |
 //! | `room <°C>`                | sets the room temperature                 |
 //! | `outside <°C>`             | sets the outside temperature              |
 //! | `speed <x>`                | runs simulated time x times real time     |
@@ -88,7 +88,9 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
             }
             let ms = match words.next() {
                 None => DEFAULT_DETENT_MS,
-                w => number::<u64>(w)?.clamp(1, 1000),
+                // Faster than 10 ms a detent is beyond a hand on a real
+                // knob, and beyond what the firmware's sampling resolves.
+                w => number::<u64>(w)?.clamp(MIN_DETENT_MS, 1000),
             };
             Command::Rotate(n, ms)
         }
@@ -149,6 +151,8 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
 
 /// Slow enough not to count as a fast spin.
 pub const DEFAULT_DETENT_MS: u64 = 100;
+/// The shortest interval between detents that `rotate` accepts.
+pub const MIN_DETENT_MS: u64 = 10;
 
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -223,6 +227,7 @@ mod tests {
         assert_eq!(parse(""), Ok(None));
         assert_eq!(parse("# comment"), Ok(None));
         assert_eq!(parse("rotate 5 20"), Ok(Some(Command::Rotate(5, 20))));
+        assert_eq!(parse("rotate 5 2"), Ok(Some(Command::Rotate(5, 10))));
         assert!(parse("rotate 5 20 1").is_err());
         assert!(parse("rotate").is_err());
         assert!(parse("rotate x").is_err());

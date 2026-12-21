@@ -126,7 +126,7 @@ scripts/build-web.sh
 node scripts/serve.mjs dist/web
 ```
 
-and open http://127.0.0.1:8080/. Its end-to-end tests:
+and open http://127.0.0.1:8080/. Its end-to-end tests (`npm test` rebuilds the page first):
 
 ```bash
 cd web && npm ci && npx playwright install chromium && npm test

@@ -36,6 +36,10 @@ fn poll_cost_ns(speed: f64) -> u64 {
     }
 }
 
+/// After the last input, the simulation stays at real speed this long, so
+/// the firmware sees the person's timing (presses, holds, turns).
+const INPUT_TAIL_MS: u64 = 1500;
+
 struct Args {
     options: Options,
     speed: f64,
@@ -92,6 +96,29 @@ struct Session {
     speed: f64,
     /// Simulated time at which a cut power comes back.
     power_on_at_ms: Option<u64>,
+    /// Buttons held down (Select, Mode).
+    held: [bool; 2],
+    /// Until when (simulated) input is in progress.
+    input_until_ms: u64,
+}
+
+impl Session {
+    /// The speed to run at: real time while a person is using the controls,
+    /// since a press or a turn takes them real time at any speed.
+    fn effective_speed(&self, now_ms: u64) -> f64 {
+        if self.held.iter().any(|&h| h) || now_ms < self.input_until_ms {
+            self.speed.min(1.0)
+        } else {
+            self.speed
+        }
+    }
+}
+
+fn held_index(button: thermo_app::Button) -> usize {
+    match button {
+        thermo_app::Button::Select => 0,
+        thermo_app::Button::Mode => 1,
+    }
 }
 
 fn apply(
@@ -100,16 +127,23 @@ fn apply(
     session: &mut Session,
     out: &mut impl Write,
 ) -> bool {
+    let input = matches!(
+        command,
+        Command::Down(_) | Command::Up(_) | Command::Rotate(..)
+    );
     match command {
-        Command::Down(b) => emu.queue_down(b),
-        Command::Up(b) => emu.queue_up(b),
+        Command::Down(b) => {
+            session.held[held_index(b)] = true;
+            emu.queue_down(b);
+        }
+        Command::Up(b) => {
+            session.held[held_index(b)] = false;
+            emu.queue_up(b);
+        }
         Command::Rotate(n, ms) => emu.queue_rotate(n, ms),
         Command::Room(t) => emu.set_room(t),
         Command::Outside(t) => emu.set_outside(t),
-        Command::Speed(x) => {
-            session.speed = x;
-            emu.poll_cost_ns = poll_cost_ns(x);
-        }
+        Command::Speed(x) => session.speed = x,
         Command::Sensor(f) => emu.hardware_mut().sensor.fault = f,
         Command::ClockConnected(c) => emu.hardware_mut().rtc.connected = c,
         Command::ClockLose => emu.hardware_mut().rtc.lose_time(),
@@ -131,6 +165,10 @@ fn apply(
             let _ = writeln!(out, "FIND {} {}", emu.shows(&text) as u8, text);
         }
         Command::Quit => return false,
+    }
+    if input {
+        let busy_ms = emu.hardware().panel.idle_after() / 1_000_000;
+        session.input_until_ms = busy_ms.max(emu.now_ms()) + INPUT_TAIL_MS;
     }
     true
 }
@@ -195,9 +233,10 @@ fn main() {
     let mut session = Session {
         speed: args.speed,
         power_on_at_ms: None,
+        held: [false; 2],
+        input_until_ms: 0,
     };
     let mut emu = Emulator::new(args.options);
-    emu.poll_cost_ns = poll_cost_ns(session.speed);
     let input = spawn_reader();
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());
@@ -211,6 +250,7 @@ fn main() {
     let mut last_state = Instant::now() - STATE_INTERVAL;
     loop {
         // Commands first, so they act at the current simulated time.
+        let input_before = session.input_until_ms;
         let mut running = true;
         while let Ok(line) = input.try_recv() {
             match protocol::parse(&line) {
@@ -224,10 +264,17 @@ fn main() {
         if !running {
             break;
         }
+        if session.input_until_ms != input_before {
+            // Time owed from before the input would otherwise run at once,
+            // stretching a press that has just begun.
+            sim_debt_ms = 0.0;
+        }
 
         // Catch simulated time up with real time.
         let now = Instant::now();
-        sim_debt_ms += now.duration_since(last_real).as_secs_f64() * 1000.0 * session.speed;
+        let speed = session.effective_speed(emu.now_ms());
+        emu.poll_cost_ns = poll_cost_ns(speed);
+        sim_debt_ms += now.duration_since(last_real).as_secs_f64() * 1000.0 * speed;
         last_real = now;
         // A host that cannot keep up slows the simulation rather than
         // queueing unbounded work.

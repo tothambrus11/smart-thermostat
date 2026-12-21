@@ -109,7 +109,8 @@ impl Panel {
             for i in 0..flips {
                 let l = if i % 2 == 0 { level } else { !level };
                 self.tracks[contact.index()].push(at, l);
-                at += 50_000 + self.random(BOUNCE_NS / 4);
+                // At most six flips of at most BOUNCE_NS / 6 each.
+                at += 50_000 + self.random(BOUNCE_NS / 6 - 50_000);
             }
             self.tracks[contact.index()].push(at.max(t), level);
         } else {

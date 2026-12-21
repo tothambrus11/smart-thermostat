@@ -28,8 +28,15 @@ const TYPES = {
 };
 
 export function serve(dir = root, listenPort = port, { isolate = !process.env.NO_ISOLATION } = {}) {
+    dir = resolve(dir);
     const server = createServer((req, res) => {
-        const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+        let path;
+        try {
+            path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+        } catch {
+            res.writeHead(400, { 'Content-Type': 'text/plain' }).end('Bad request');
+            return;
+        }
         let file = normalize(join(dir, path));
         if (file !== dir && !file.startsWith(dir + sep)) {
             res.writeHead(403).end();

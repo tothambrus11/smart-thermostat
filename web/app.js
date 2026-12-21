@@ -19,12 +19,27 @@ const debug = {
     errors: [],
     exitCode: null,
     send: (line) => send(line),
-    /** Resolves to whether the display shows `text` (the simulator's `find`). */
-    find: (text) => new Promise((resolve) => {
-        findWaiters.push({ text, resolve });
+    /**
+     * Resolves to whether the display shows `text` (the simulator's `find`,
+     * which ignores surrounding spaces); rejects if no answer comes.
+     */
+    find: (text) => new Promise((resolve, reject) => {
+        text = String(text).trim();
+        if (!text) {
+            resolve(false);
+            return;
+        }
+        const waiter = { text, resolve };
+        waiter.timer = setTimeout(() => {
+            const i = findWaiters.indexOf(waiter);
+            if (i >= 0) findWaiters.splice(i, 1);
+            reject(new Error(`no answer to find ${text}`));
+        }, FIND_TIMEOUT_MS);
+        findWaiters.push(waiter);
         send(`find ${text}`);
     }),
 };
+const FIND_TIMEOUT_MS = 10_000;
 const findWaiters = [];
 window.thermo = debug;
 
@@ -39,8 +54,14 @@ async function ensureIsolated() {
     if (!('serviceWorker' in navigator)) return false;
     // sw.js adds the headers; it takes effect for the next load.
     const reloaded = sessionStorage.getItem('coi-reload');
-    await navigator.serviceWorker.register('sw.js');
-    await navigator.serviceWorker.ready;
+    try {
+        await navigator.serviceWorker.register('sw.js');
+        await navigator.serviceWorker.ready;
+    } catch (e) {
+        // Refused (private mode, blocked by policy...): no isolation.
+        debug.errors.push(`service worker: ${e.message}`);
+        return false;
+    }
     if (!reloaded) {
         sessionStorage.setItem('coi-reload', '1');
         location.reload();
@@ -97,7 +118,10 @@ function start() {
     debug.exitCode = null;
     outBuffer = '';
     pending.length = 0;
-    for (const w of findWaiters.splice(0)) w.resolve(false);
+    for (const w of findWaiters.splice(0)) {
+        clearTimeout(w.timer);
+        w.resolve(false);
+    }
     stdin = new SharedArrayBuffer(8 + STDIN_BYTES);
     stdinState = new Int32Array(stdin, 0, 2);
     const params = new URLSearchParams(location.search);
@@ -185,7 +209,11 @@ function onLine(line) {
     } else if (kind === 'FIND') {
         const text = rest.slice(2);
         const i = findWaiters.findIndex((w) => w.text === text);
-        if (i >= 0) findWaiters.splice(i, 1)[0].resolve(rest[0] === '1');
+        if (i >= 0) {
+            const waiter = findWaiters.splice(i, 1)[0];
+            clearTimeout(waiter.timer);
+            waiter.resolve(rest[0] === '1');
+        }
     } else if (kind === 'ERROR') {
         debug.errors.push(rest);
         log(`${line}\n`);
@@ -266,7 +294,8 @@ let lastDetent = 0;
 /** One detent; the gap since the last tells the firmware how fast the knob spins. */
 function turn(direction) {
     const now = performance.now();
-    const gap = Math.round(Math.min(Math.max(now - lastDetent, 5), 200));
+    // The simulator takes at least 10 ms a detent, as fast as a hand turns.
+    const gap = Math.round(Math.min(Math.max(now - lastDetent, 10), 200));
     lastDetent = now;
     knobAngle += direction * 18;
     $('knob-ring').style.transform = `rotate(${knobAngle}deg)`;
@@ -279,17 +308,26 @@ $('ccw').addEventListener('click', () => turn(-1));
 let wheel = 0;
 $('knob').addEventListener('wheel', (e) => {
     e.preventDefault();
-    // A mouse wheel notch is one detent; trackpads send many small deltas.
-    wheel += e.deltaMode === 0 ? e.deltaY / 50 : e.deltaY;
-    while (Math.abs(wheel) >= 1) {
+    // A mouse wheel notch is one detent, whatever distance the browser
+    // reports for it (lines, pages, or 50-120 pixels); trackpads send many
+    // small pixel deltas, which add up.
+    if (e.deltaMode !== 0) {
+        wheel = 0;
+        if (e.deltaY) turn(-Math.sign(e.deltaY));
+        return;
+    }
+    wheel += e.deltaY / 50;
+    if (Math.abs(wheel) >= 1) {
         const dir = Math.sign(wheel);
         turn(-dir);
-        wheel -= dir;
+        wheel = Math.abs(e.deltaY) >= 50 ? 0 : wheel - dir;
     }
 }, { passive: false });
 
 // Dragging the ring: every 18° of the pointer around the centre is a detent.
 let dragAngle = null;
+/** The same angle in [-180, 180). */
+const wrapAngle = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const ring = $('knob-ring');
 const angleOf = (e) => {
     const r = $('knob').getBoundingClientRect();
@@ -301,14 +339,12 @@ ring.addEventListener('pointerdown', (e) => {
 });
 ring.addEventListener('pointermove', (e) => {
     if (dragAngle === null) return;
-    let delta = angleOf(e) - dragAngle;
-    if (delta > 180) delta -= 360;
-    if (delta < -180) delta += 360;
+    let delta = wrapAngle(angleOf(e) - dragAngle);
     while (Math.abs(delta) >= 18) {
         const dir = Math.sign(delta);
         turn(dir);
         delta -= dir * 18;
-        dragAngle += dir * 18;
+        dragAngle = wrapAngle(dragAngle + dir * 18);
     }
 });
 const endDrag = () => { dragAngle = null; };
@@ -350,7 +386,11 @@ bindRange('room', '°C', 'room');
 bindRange('outside', '°C', 'outside');
 
 for (const radio of document.querySelectorAll('input[name=speed]')) {
-    radio.addEventListener('change', () => send(`speed ${radio.value}`));
+    radio.addEventListener('change', () => {
+        send(`speed ${radio.value}`);
+        // Give the arrow keys back to the knob.
+        radio.blur();
+    });
 }
 $('sensor').addEventListener('change', (e) => send(`sensor ${e.target.value}`));
 $('clock-off').addEventListener('change', (e) => send(`clock ${e.target.checked ? 'disconnected' : 'ok'}`));

@@ -13,7 +13,7 @@ cargo build --release --locked -p thermo-sim --target "$target"
 rm -rf "$out"
 mkdir -p "$out"
 cp -r web/. "$out/"
-rm -rf "$out/e2e" "$out/package.json" "$out/package-lock.json" "$out/node_modules"
+rm -rf "$out/e2e" "$out/test-results" "$out/package.json" "$out/package-lock.json" "$out/node_modules"
 install -m 644 "target/$target/release/thermo-sim" "$out/thermo-sim"
 scripts/fetch-vm.sh "$out"
 echo "Built $out" >&2
