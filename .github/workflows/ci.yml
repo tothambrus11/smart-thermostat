@@ -40,6 +40,15 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  windows:
+    name: Rust tests on Windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests (unit, UI and emulator suites)
+        run: cargo test --workspace --locked
+
   esp8266:
     name: ESP8266 firmware
     runs-on: ubuntu-24.04
@@ -57,7 +66,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install esptool==4.8.1
+      - run: pip install -r tools/requirements.txt
       - name: Format
         working-directory: firmware/esp8266
         run: cargo fmt --check
@@ -108,7 +117,7 @@ jobs:
   pages:
     name: Publish the emulator on GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [rust, esp8266, web]
+    needs: [rust, windows, esp8266, web]
     runs-on: ubuntu-24.04
     permissions:
       pages: write

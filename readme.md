@@ -115,6 +115,10 @@ keeps the time without NTP.
 
 ## Building and testing
 
+[`docs/setup.md`](docs/setup.md) sets up a machine: Ubuntu, Windows with WSL,
+Windows, or the dev container in [`.devcontainer`](.devcontainer), which has
+everything installed. Then
+
 ```bash
 cargo test --workspace
 ```
@@ -147,14 +151,19 @@ cd web && npm ci && npx playwright install chromium && npm test
 
 The ESP8266 firmware needs Espressif's Rust toolchain, which
 `scripts/install-esp-toolchain.sh` installs (with the Xtensa linker), and
-esptool:
+esptool, which `tools/requirements.txt` pins with the font generator's
+Pillow:
 
 ```bash
 scripts/install-esp-toolchain.sh && export PATH="$HOME/.local/esp/xtensa-lx106-elf/bin:$PATH"
 ```
 
 ```bash
-pip install esptool && scripts/build-esp8266.sh
+python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt && source .venv/bin/activate
+```
+
+```bash
+scripts/build-esp8266.sh
 ```
 
 ```bash
@@ -164,6 +173,6 @@ esptool.py --chip esp8266 write_flash --flash_mode dio --flash_size 4MB 0x0 dist
 The board crate has not yet been tried on a real board; everything above it
 is covered by the emulator suites.
 
-CI (`.github/workflows/ci.yml`) checks formatting and clippy, runs all tests,
-builds the device crates without `std`, builds the ESP8266 images, runs the
+CI (`.github/workflows/ci.yml`) checks formatting and clippy, runs all tests
+on Linux and Windows, builds the device crates without `std`, builds the ESP8266 images, runs the
 browser tests, and publishes the emulator to GitHub Pages from `master`.

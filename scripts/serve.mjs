@@ -10,6 +10,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = resolve(process.argv[2] ?? 'dist/web');
 const port = Number(process.argv[3] ?? process.env.PORT ?? 8080);
@@ -70,7 +71,9 @@ export function serve(dir = root, listenPort = port, { isolate = !process.env.NO
     return new Promise((ok) => server.listen(listenPort, '127.0.0.1', () => ok(server)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a program, not imported by the tests (a file URL, so that Windows
+// paths compare too).
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     const server = await serve();
     console.log(`Serving ${root} on http://127.0.0.1:${server.address().port}/`);
 }
