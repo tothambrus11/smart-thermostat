@@ -2,6 +2,7 @@
 //! hardware around it.
 
 use crate::format::{self, Text};
+use crate::lang::Strings;
 use thermo_core::{DateTime, Temperature, Thermostat};
 
 /// Health of the temperature sensor.
@@ -102,6 +103,11 @@ impl Model {
             pin_blocked_until: None,
             toast: None,
         }
+    }
+
+    /// The texts of the chosen language.
+    pub fn strings(&self) -> &'static Strings {
+        crate::lang::strings(self.thermostat.settings().language)
     }
 
     /// Shows a short message for [`TOAST_MS`].

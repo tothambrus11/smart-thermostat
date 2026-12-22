@@ -55,30 +55,6 @@ impl Weekday {
         Weekday::ALL[(index % 7) as usize]
     }
 
-    /// Three-letter English abbreviation.
-    pub const fn short_name(self) -> &'static str {
-        match self {
-            Weekday::Monday => "Mon",
-            Weekday::Tuesday => "Tue",
-            Weekday::Wednesday => "Wed",
-            Weekday::Thursday => "Thu",
-            Weekday::Friday => "Fri",
-            Weekday::Saturday => "Sat",
-            Weekday::Sunday => "Sun",
-        }
-    }
-
-    /// One-letter abbreviation (M T W T F S S).
-    pub const fn letter(self) -> char {
-        match self {
-            Weekday::Monday => 'M',
-            Weekday::Tuesday | Weekday::Thursday => 'T',
-            Weekday::Wednesday => 'W',
-            Weekday::Friday => 'F',
-            Weekday::Saturday | Weekday::Sunday => 'S',
-        }
-    }
-
     pub const fn previous(self) -> Weekday {
         Weekday::from_index(self.index() + 6)
     }
@@ -522,7 +498,5 @@ mod tests {
         assert_eq!(WeekdaySet::from_bits(0xff), WeekdaySet::ALL);
         assert_eq!(WeekdaySet::WORKDAYS.len() + WeekdaySet::WEEKEND.len(), 7);
         assert_eq!(Weekday::Monday.previous(), Weekday::Sunday);
-        let letters: [char; 7] = Weekday::ALL.map(Weekday::letter);
-        assert_eq!(letters, ['M', 'T', 'W', 'T', 'F', 'S', 'S']);
     }
 }

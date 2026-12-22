@@ -19,6 +19,7 @@ mod app;
 pub mod format;
 pub mod icons;
 pub mod input;
+pub mod lang;
 pub mod model;
 pub mod pages;
 pub mod screens;
@@ -26,4 +27,5 @@ pub mod widgets;
 
 pub use app::{App, CONTRAST_LEVELS, DIMMED_CONTRAST, IDLE_MS, STACK_DEPTH};
 pub use input::{Button, Gesture, Input, Turn};
+pub use lang::Strings;
 pub use model::{ClockHealth, Environment, HardwareStatus, Model, SensorHealth, Stats};

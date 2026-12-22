@@ -255,10 +255,13 @@ impl Thermostat {
         self.status
     }
 
-    /// Restores factory settings and the default schedule.
+    /// Restores factory settings and the default schedule. The language is
+    /// kept: whoever reset the device should still be able to read it.
     pub fn factory_reset(&mut self) {
         let fresh = PersistentState::default();
+        let language = self.settings.language;
         self.settings = fresh.settings;
+        self.settings.language = language;
         self.schedule = fresh.schedule;
         self.night = NightMode::new(fresh.night);
         self.touch();
@@ -415,5 +418,16 @@ mod tests {
         t.toggle_night(at(12, 0));
         t.factory_reset();
         assert_eq!(t.persistent_state(), PersistentState::default());
+    }
+
+    #[test]
+    fn factory_reset_keeps_the_language() {
+        let mut t = thermostat();
+        t.settings_mut().language = crate::Language::Hungarian;
+        t.settings_mut().brightness = 1;
+        t.factory_reset();
+        let mut expected = PersistentState::default();
+        expected.settings.language = crate::Language::Hungarian;
+        assert_eq!(t.persistent_state(), expected);
     }
 }

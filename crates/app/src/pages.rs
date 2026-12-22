@@ -3,13 +3,14 @@
 
 use crate::format::{self, Text};
 use crate::icons;
+use crate::lang::Strings;
 use crate::model::{ClockHealth, Model, SensorHealth};
 use thermo_core::schedule::MAX_INTERVALS;
 use thermo_core::settings::{
     BRIGHTNESS_LEVELS, HYSTERESIS_MAX, HYSTERESIS_MIN, SENSOR_OFFSET_LIMIT, SETPOINT_MAX,
     SETPOINT_MIN,
 };
-use thermo_core::{DimTimeout, IntervalKind, Repeat, Temperature, WeekdaySet};
+use thermo_core::{DimTimeout, IntervalKind, Language, Repeat, Temperature, WeekdaySet};
 use thermo_gfx::image::Image;
 
 /// The firmware version shown on the information page.
@@ -38,6 +39,7 @@ pub enum Field {
     SensorOffset,
     IntervalTemperature(usize),
     IntervalRepeat(usize),
+    Language,
 }
 
 /// A switch flipped by pressing.
@@ -128,21 +130,26 @@ impl Items {
 
 impl Page {
     pub fn title(self, model: &Model) -> Text {
+        let s = model.strings();
         match self {
-            Page::Main => format::text("Menu"),
-            Page::Schedule => format::text("Schedule"),
             Page::Interval(i) => match model.thermostat.schedule().get(i) {
-                Some(interval) if interval.is_night() => format::text("Night"),
-                _ => {
-                    let mut t = format::text("Interval ");
-                    t.push_str(format::number(i as u64 + 1).as_str());
-                    t
-                }
+                Some(interval) if interval.is_night() => format::text(s.night),
+                _ => s.numbered(s.interval, i as u64 + 1),
             },
-            Page::Display => format::text("Display"),
-            Page::Heating => format::text("Heating"),
-            Page::Security => format::text("Security"),
-            Page::Info => format::text("Information"),
+            page => format::text(page.name(s)),
+        }
+    }
+
+    /// The page's name, on the row that opens it.
+    pub fn name(self, s: &Strings) -> &'static str {
+        match self {
+            Page::Main => s.menu,
+            Page::Schedule => s.schedule,
+            Page::Interval(_) => s.interval,
+            Page::Display => s.display,
+            Page::Heating => s.heating,
+            Page::Security => s.security,
+            Page::Info => s.information,
         }
     }
 
@@ -158,6 +165,7 @@ impl Page {
                 items.push(Item::Link(Page::Display));
                 items.push(Item::Link(Page::Heating));
                 items.push(Item::Link(Page::Security));
+                items.push(Item::Field(Field::Language));
                 items.push(Item::Link(Page::Info));
                 items.push(Item::FactoryReset);
             }
@@ -236,6 +244,9 @@ pub struct RowView {
     pub value: Text,
     /// Whether pressing opens another page or editor.
     pub opens: bool,
+    /// Whether pressing goes back, which the row shows with a chevron
+    /// pointing back, like the one of rows that open a page.
+    pub back: bool,
 }
 
 fn row(label: &str, value: Text, opens: bool) -> RowView {
@@ -244,11 +255,8 @@ fn row(label: &str, value: Text, opens: bool) -> RowView {
         label: format::text(label),
         value,
         opens,
+        back: false,
     }
-}
-
-fn on_off(on: bool) -> Text {
-    format::text(if on { "On" } else { "Off" })
 }
 
 /// The icon of an interval in the schedule list.
@@ -262,16 +270,14 @@ pub fn interval_icon(interval: &thermo_core::Interval) -> &'static Image {
 }
 
 /// "MTWTF··": the letters of the included weekdays.
-pub fn days_text(days: WeekdaySet) -> Text {
+pub fn days_text(days: WeekdaySet, s: &Strings) -> Text {
     let mut t = Text::new();
     for day in thermo_core::Weekday::ALL {
-        let mut buf = [0u8; 4];
-        let ch = if days.contains(day) {
-            day.letter()
+        t.push_str(if days.contains(day) {
+            s.weekday_letter(day)
         } else {
-            '·'
-        };
-        t.push_str(ch.encode_utf8(&mut buf));
+            "·"
+        });
     }
     t
 }
@@ -279,73 +285,75 @@ pub fn days_text(days: WeekdaySet) -> Text {
 impl Item {
     pub fn view(self, model: &Model) -> RowView {
         let t = &model.thermostat;
+        let s = model.strings();
         let schedule = t.schedule();
         match self {
-            Item::Back => row("< Back", Text::new(), false),
-            Item::Link(page) => {
-                let label = match page {
-                    Page::Main => "Menu",
-                    Page::Schedule => "Schedule",
-                    Page::Interval(_) => "Interval",
-                    Page::Display => "Display",
-                    Page::Heating => "Heating",
-                    Page::Security => "Security",
-                    Page::Info => "Information",
-                };
-                row(label, Text::new(), true)
-            }
+            Item::Back => RowView {
+                back: true,
+                ..row(s.back, Text::new(), false)
+            },
+            Item::Link(page) => row(page.name(s), Text::new(), true),
             Item::Field(field) => {
                 let label = match field {
-                    Field::DefaultTemperature => "Normal temp",
-                    Field::Brightness => "Brightness",
-                    Field::DimTimeout => "Dim after",
-                    Field::Hysteresis => "Hysteresis",
-                    Field::SensorOffset => "Sensor offset",
-                    Field::IntervalTemperature(_) => "Temperature",
-                    Field::IntervalRepeat(_) => "Repeat",
+                    Field::DefaultTemperature => s.normal_temperature,
+                    Field::Brightness => s.brightness,
+                    Field::DimTimeout => s.dim_after,
+                    Field::Hysteresis => s.hysteresis,
+                    Field::SensorOffset => s.sensor_offset,
+                    Field::IntervalTemperature(_) => s.temperature,
+                    Field::IntervalRepeat(_) => s.repeat,
+                    Field::Language => s.language,
                 };
-                row(label, field.format(field.get(model)), false)
+                row(label, field.format(field.get(model), s), false)
             }
             Item::Toggle(Toggle::IntervalEnabled(i)) => row(
-                "Enabled",
-                on_off(schedule.get(i).is_some_and(|x| x.enabled)),
+                s.enabled,
+                format::text(s.on_off(schedule.get(i).is_some_and(|x| x.enabled))),
                 false,
             ),
-            Item::Toggle(Toggle::Lock) => row("PIN lock", on_off(t.settings().lock_enabled), false),
+            Item::Toggle(Toggle::Lock) => row(
+                s.pin_lock,
+                format::text(s.on_off(t.settings().lock_enabled)),
+                false,
+            ),
             Item::Interval(i) => match schedule.get(i) {
                 Some(interval) => {
                     let value = if !interval.enabled {
-                        format::text("off")
+                        format::text(s.interval_off)
                     } else if model.clock.is_some_and(|now| interval.is_finished(now)) {
-                        format::text("done")
+                        format::text(s.interval_done)
                     } else {
                         format::temperature(interval.temperature)
                     };
                     RowView {
                         icon: Some(interval_icon(interval)),
-                        label: format::interval_window(interval),
+                        label: format::interval_window(interval, s),
                         value,
                         opens: true,
+                        back: false,
                     }
                 }
                 None => row("?", Text::new(), false),
             },
             Item::AddInterval => RowView {
                 icon: Some(&icons::PLUS),
-                label: format::text("Add interval"),
+                label: format::text(s.add_interval),
                 value: Text::new(),
                 opens: true,
+                back: false,
             },
             Item::Days(i) => row(
-                "Days",
-                schedule.get(i).map_or(Text::new(), |x| days_text(x.days)),
+                s.days,
+                schedule
+                    .get(i)
+                    .map_or(Text::new(), |x| days_text(x.days, s)),
                 true,
             ),
             Item::Start(i) | Item::End(i) => {
                 let label = if matches!(self, Item::Start(_)) {
-                    "Start"
+                    s.start
                 } else {
-                    "End"
+                    s.end
                 };
                 let value = match schedule.get(i) {
                     Some(x) => {
@@ -355,7 +363,7 @@ impl Item {
                             (x.end_date, x.end)
                         };
                         if x.repeat == Repeat::Once {
-                            let mut v = format::short_date(date);
+                            let mut v = format::short_date(date, s);
                             v.push_str(" ");
                             v.push_str(format::time(time).as_str());
                             v
@@ -367,19 +375,19 @@ impl Item {
                 };
                 row(label, value, true)
             }
-            Item::MoveUp(_) => row("Move up", Text::new(), false),
-            Item::MoveDown(_) => row("Move down", Text::new(), false),
-            Item::Delete(_) => row("Delete", Text::new(), true),
+            Item::MoveUp(_) => row(s.move_up, Text::new(), false),
+            Item::MoveDown(_) => row(s.move_down, Text::new(), false),
+            Item::Delete(_) => row(s.delete, Text::new(), true),
             Item::SetClock => row(
-                "Clock",
+                s.clock,
                 model
                     .clock
-                    .map_or(format::text("not set"), format::weekday_time),
+                    .map_or(format::text(s.not_set), |now| format::weekday_time(now, s)),
                 true,
             ),
-            Item::ChangePin => row("Change PIN", Text::new(), true),
-            Item::ResetPin => row("Reset PIN", Text::new(), true),
-            Item::FactoryReset => row("Factory reset", Text::new(), true),
+            Item::ChangePin => row(s.change_pin, Text::new(), true),
+            Item::ResetPin => row(s.reset_pin, Text::new(), true),
+            Item::FactoryReset => row(s.factory_reset, Text::new(), true),
             Item::Info(info) => info_view(info, model),
         }
     }
@@ -388,58 +396,65 @@ impl Item {
 fn info_view(info: Info, model: &Model) -> RowView {
     let hw = &model.hardware;
     let status = model.thermostat.status();
+    let s = model.strings();
+    // "OK, 3 err".
+    let counted = |head: &str, n: u64, unit: &str| {
+        let mut v = format::text(head);
+        v.push_str(", ");
+        v.push_str(format::number(n).as_str());
+        v.push_str(" ");
+        v.push_str(unit);
+        v
+    };
     match info {
-        Info::Version => row("Version", format::text(VERSION), false),
-        Info::Uptime => row("Uptime", format::duration(model.now_ms), false),
+        Info::Version => row(s.version, format::text(VERSION), false),
+        Info::Uptime => row(s.uptime, format::duration(model.now_ms, s), false),
         Info::Room => row(
-            "Room",
+            s.room,
             status.room.map_or(format::text("--"), format::temperature),
             false,
         ),
         Info::Sensor => {
             let value = match hw.sensor {
-                SensorHealth::Starting => format::text("starting"),
-                SensorHealth::Ok if hw.sensor_errors == 0 => format::text("OK"),
-                SensorHealth::Ok => {
-                    let mut v = format::text("OK, ");
-                    v.push_str(format::number(hw.sensor_errors as u64).as_str());
-                    v.push_str(" err");
-                    v
-                }
-                SensorHealth::Fault => format::text("FAULT"),
+                SensorHealth::Starting => format::text(s.starting),
+                SensorHealth::Ok if hw.sensor_errors == 0 => format::text(s.ok),
+                SensorHealth::Ok => counted(s.ok, hw.sensor_errors as u64, s.errors_unit),
+                SensorHealth::Fault => format::text(s.fault),
             };
-            row("Sensor", value, false)
+            row(s.sensor, value, false)
         }
         Info::Clock => {
             let value = match hw.clock {
-                ClockHealth::Ok => format::text("OK"),
-                ClockHealth::NotSet => format::text("not set"),
-                ClockHealth::Fault => format::text("FAULT"),
+                ClockHealth::Ok => format::text(s.ok),
+                ClockHealth::NotSet => format::text(s.not_set),
+                ClockHealth::Fault => format::text(s.fault),
             };
-            row("Clock", value, false)
+            row(s.clock, value, false)
         }
         Info::Storage => {
-            let mut v = format::text(if hw.storage_ok { "OK, " } else { "ERROR, " });
-            v.push_str(format::number(hw.saves as u64).as_str());
-            v.push_str(" saves");
-            row("Storage", v, false)
+            let head = if hw.storage_ok { s.ok } else { s.error };
+            row(
+                s.storage,
+                counted(head, hw.saves as u64, s.saves_unit),
+                false,
+            )
         }
         Info::Relay => {
             let value = match (status.heating, status.demand) {
-                (true, _) => format::text("ON"),
-                (false, true) => format::text("waiting"),
-                (false, false) => format::text("off"),
+                (true, _) => s.relay_on,
+                (false, true) => s.relay_waiting,
+                (false, false) => s.relay_off,
             };
-            row("Relay", value, false)
+            row(s.relay, format::text(value), false)
         }
         Info::Cycles => row(
-            "Heat cycles",
+            s.heat_cycles,
             format::number(model.stats.heating_cycles as u64),
             false,
         ),
         Info::HeatingTime => row(
-            "Heated for",
-            format::duration(model.stats.heating_ms),
+            s.heated_for,
+            format::duration(model.stats.heating_ms, s),
             false,
         ),
     }
@@ -461,6 +476,7 @@ impl Field {
                 .get(i)
                 .map_or(0, |x| x.temperature.deci_rounded() as i32),
             Field::IntervalRepeat(i) => t.schedule().get(i).map_or(0, |x| repeat_code(x.repeat)),
+            Field::Language => s.language.code() as i32,
         }
     }
 
@@ -469,7 +485,7 @@ impl Field {
     pub fn is_choice(self) -> bool {
         matches!(
             self,
-            Field::DimTimeout | Field::IntervalRepeat(_) | Field::Brightness
+            Field::DimTimeout | Field::IntervalRepeat(_) | Field::Brightness | Field::Language
         )
     }
 
@@ -478,7 +494,7 @@ impl Field {
         let (min, max) = self.range();
         match self {
             // Choices wrap around; numbers stop at their limits.
-            Field::DimTimeout | Field::IntervalRepeat(_) => {
+            Field::DimTimeout | Field::IntervalRepeat(_) | Field::Language => {
                 let n = max - min + 1;
                 min + (value - min + steps % n + n) % n
             }
@@ -497,10 +513,12 @@ impl Field {
             Field::Hysteresis => (deci(HYSTERESIS_MIN), deci(HYSTERESIS_MAX)),
             Field::SensorOffset => (-deci(SENSOR_OFFSET_LIMIT), deci(SENSOR_OFFSET_LIMIT)),
             Field::IntervalRepeat(_) => (0, Repeat::ALL.len() as i32 - 1),
+            Field::Language => (0, Language::ALL.len() as i32 - 1),
         }
     }
 
-    pub fn format(self, value: i32) -> Text {
+    /// `value` as shown, in the language of `s`.
+    pub fn format(self, value: i32, s: &Strings) -> Text {
         let deci = Temperature::from_deci(value as i16);
         match self {
             Field::DefaultTemperature | Field::IntervalTemperature(_) => format::temperature(deci),
@@ -510,14 +528,16 @@ impl Field {
                 t.push_str(format::number(BRIGHTNESS_LEVELS as u64).as_str());
                 t
             }
-            Field::DimTimeout => format::text(
-                DimTimeout::from_code(value as u8)
-                    .unwrap_or_default()
-                    .label(),
-            ),
+            Field::DimTimeout => {
+                format::text(s.dim_timeout(DimTimeout::from_code(value as u8).unwrap_or_default()))
+            }
             Field::Hysteresis => format::band(deci),
             Field::SensorOffset => format::signed_temperature(deci),
-            Field::IntervalRepeat(_) => format::text(repeat_from_code(value).name()),
+            Field::IntervalRepeat(_) => format::text(s.repeat_name(repeat_from_code(value))),
+            // Each language by its own name.
+            Field::Language => format::text(
+                crate::lang::strings(Language::from_code(value as u8).unwrap_or_default()).name,
+            ),
         }
     }
 
@@ -542,6 +562,9 @@ impl Field {
             }
             Field::Hysteresis => t.settings_mut().hysteresis = deci,
             Field::SensorOffset => t.settings_mut().sensor_offset = deci,
+            Field::Language => {
+                t.settings_mut().language = Language::from_code(value as u8).unwrap_or_default()
+            }
             Field::IntervalTemperature(i) => {
                 if let Some(x) = t.schedule_mut().get_mut(i) {
                     x.temperature = deci;
@@ -678,7 +701,14 @@ mod tests {
 
     #[test]
     fn days_text_marks_missing_days() {
-        assert_eq!(days_text(WeekdaySet::WORKDAYS).as_str(), "MTWTF··");
+        assert_eq!(
+            days_text(WeekdaySet::WORKDAYS, &crate::lang::ENGLISH).as_str(),
+            "MTWTF··"
+        );
+        assert_eq!(
+            days_text(WeekdaySet::WEEKEND, &crate::lang::HUNGARIAN).as_str(),
+            "·····SzV"
+        );
     }
 
     #[test]

@@ -41,3 +41,31 @@ fn screens() {
     emu.click(Select);
     assert_snapshot("confirm", &emu.screen());
 }
+
+#[test]
+fn screens_in_hungarian() {
+    let mut emu = booted_with(Options {
+        room: 19.6,
+        ..Options::default()
+    });
+    open_menu(&mut emu, "Language");
+    emu.click(Select);
+    emu.rotate(1);
+    emu.click(Select);
+    emu.expect_text("Menü");
+    assert_snapshot("hu-menu", &emu.screen());
+    emu.hold(Mode, 1000);
+    emu.run_for(2000);
+    assert_snapshot("hu-home", &emu.screen());
+    emu.click(Select);
+    select_row(&mut emu, "Ütemezés");
+    emu.click(Select);
+    emu.rotate(1);
+    emu.click(Select);
+    assert_snapshot("hu-night", &emu.screen());
+    emu.hold(Mode, 1000);
+    emu.click(Select);
+    select_row(&mut emu, "Gyári beállítás");
+    emu.click(Select);
+    assert_snapshot("hu-confirm", &emu.screen());
+}

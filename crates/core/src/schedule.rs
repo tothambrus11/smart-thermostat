@@ -31,14 +31,6 @@ pub enum Repeat {
 
 impl Repeat {
     pub const ALL: [Repeat; 3] = [Repeat::Daily, Repeat::Weekly, Repeat::Once];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Repeat::Daily => "Daily",
-            Repeat::Weekly => "Weekly",
-            Repeat::Once => "Once",
-        }
-    }
 }
 
 /// One entry of the schedule.

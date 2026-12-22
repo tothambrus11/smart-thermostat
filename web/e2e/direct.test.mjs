@@ -75,5 +75,24 @@ test('runs the WebAssembly build where the VM cannot run', async () => {
     }, 15_000);
     // Night mode was saved, so it is still on.
     assert.equal((await state()).night, '1');
+
+    // Switch the language to Hungarian with the keyboard: menu, down to
+    // Language (Back, Schedule, Normal temp, Clock, Display, Heating,
+    // Security, Language), edit, one step, confirm.
+    const key = async (name) => {
+        await page.keyboard.press(name);
+        await sleep(150);
+    };
+    await key('Enter');
+    await until('the menu', () => page.evaluate(() => window.thermo.find('Schedule')));
+    for (let i = 0; i < 7; i++) await key('ArrowRight');
+    await key('Enter');
+    await key('ArrowRight');
+    await key('Enter');
+    await until('Hungarian', () => page.evaluate(() => window.thermo.find('Menü')));
+    assert.equal(await page.evaluate(() => window.thermo.find('Magyar')), true);
+    await page.screenshot({ path: `${shots}/direct-hu.png` });
+    await key('Escape');
+    await until('the Hungarian home screen', () => page.evaluate(() => window.thermo.find('Cél 18.0°')));
     assert.deepEqual(await page.evaluate(() => window.thermo.errors.filter((e) => !e.startsWith('isolation'))), []);
 });

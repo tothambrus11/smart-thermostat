@@ -76,15 +76,6 @@ impl DimTimeout {
         }
     }
 
-    pub const fn label(self) -> &'static str {
-        match self {
-            DimTimeout::Never => "Never",
-            DimTimeout::Seconds30 => "30 s",
-            DimTimeout::Minute1 => "1 min",
-            DimTimeout::Minutes5 => "5 min",
-        }
-    }
-
     pub const fn code(self) -> u8 {
         self as u8
     }
@@ -95,6 +86,30 @@ impl DimTimeout {
             1 => Some(DimTimeout::Seconds30),
             2 => Some(DimTimeout::Minute1),
             3 => Some(DimTimeout::Minutes5),
+            _ => None,
+        }
+    }
+}
+
+/// The language of the user interface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Language {
+    #[default]
+    English,
+    Hungarian,
+}
+
+impl Language {
+    pub const ALL: [Language; 2] = [Language::English, Language::Hungarian];
+
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    pub const fn from_code(code: u8) -> Option<Language> {
+        match code {
+            0 => Some(Language::English),
+            1 => Some(Language::Hungarian),
             _ => None,
         }
     }
@@ -115,6 +130,7 @@ pub struct Settings {
     /// Whether the menus ask for the PIN.
     pub lock_enabled: bool,
     pub pin: Pin,
+    pub language: Language,
 }
 
 impl Default for Settings {
@@ -127,6 +143,7 @@ impl Default for Settings {
             dim_timeout: DimTimeout::default(),
             lock_enabled: false,
             pin: Pin::DEFAULT,
+            language: Language::English,
         }
     }
 }
@@ -191,6 +208,14 @@ mod tests {
         s.reset_pin();
         assert_eq!(s.pin, Pin::DEFAULT);
         assert!(!s.lock_enabled);
+    }
+
+    #[test]
+    fn language_codes_round_trip() {
+        for l in Language::ALL {
+            assert_eq!(Language::from_code(l.code()), Some(l));
+        }
+        assert_eq!(Language::from_code(2), None);
     }
 
     #[test]

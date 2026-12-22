@@ -70,9 +70,16 @@ The menu: **Schedule** (the night interval and up to 11 more: enable,
 temperature, repeat daily/weekly/once, days, start and end, move up/down,
 delete; *Add interval*), **Normal temp**, **Clock**,
 **Display** (brightness, dim after), **Heating** (hysteresis, sensor
-offset), **Security** (PIN lock, change PIN, reset PIN), **Information**
-(version, uptime, sensor, clock, storage, relay, heating statistics) and
-**Factory reset**.
+offset), **Security** (PIN lock, change PIN, reset PIN), **Language**
+(English or Magyar), **Information** (version, uptime, sensor, clock,
+storage, relay, heating statistics) and **Factory reset** (which keeps the
+language).
+
+Every text on the screen comes from one table per language
+([`crates/app/src/lang.rs`](crates/app/src/lang.rs)); a test checks that each
+language's texts fit their places on the 128×64 screen and that the fonts have
+all their letters. To add a language, add a `Language` variant in
+`crates/core/src/settings.rs` and a `Strings` table.
 
 With the PIN lock on, the menu, the knob and MODE ask for the 4-digit PIN; the
 device locks again after a minute without input. Three wrong PINs lock the

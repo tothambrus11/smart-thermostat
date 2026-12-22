@@ -6,22 +6,27 @@
 //! ```text
 //! offset  size  field
 //! 0       4     magic "THRM"
-//! 4       1     format version (1)
+//! 4       1     format version (2; version 1 is still read)
 //! 5       4     sequence number (newest record wins)
 //! 9       2     payload length n
 //! 11      n     payload
 //! 11+n    4     CRC-32 (IEEE) of bytes 4 .. 11+n
 //! ```
+//!
+//! Version 2 added the language, as the payload's last byte. A version 1
+//! record (from older firmware) reads as English.
 
 use crate::night::NightOverride;
 use crate::schedule::{Interval, IntervalKind, Repeat, Schedule, MAX_INTERVALS};
-use crate::settings::{DimTimeout, Pin, Settings};
+use crate::settings::{DimTimeout, Language, Pin, Settings};
 use crate::temperature::Temperature;
 use crate::thermostat::PersistentState;
 use crate::time::{Date, DateTime, TimeOfDay, WeekdaySet};
 
 pub const MAGIC: [u8; 4] = *b"THRM";
-pub const FORMAT_VERSION: u8 = 1;
+pub const FORMAT_VERSION: u8 = 2;
+/// The oldest format version still read.
+pub const OLDEST_VERSION: u8 = 1;
 pub const HEADER_LEN: usize = 11;
 pub const CRC_LEN: usize = 4;
 /// Upper bound of an encoded record; buffers of this size always suffice.
@@ -196,10 +201,11 @@ fn write_payload(w: &mut Writer<'_>, state: &PersistentState) {
         w.date(i.start_date);
         w.date(i.end_date);
     }
+    w.u8(s.language.code());
 }
 
-fn read_payload(r: &mut Reader<'_>) -> R<PersistentState> {
-    let settings = Settings {
+fn read_payload(r: &mut Reader<'_>, version: u8) -> R<PersistentState> {
+    let mut settings = Settings {
         default_temperature: r.temperature()?,
         hysteresis: r.temperature()?,
         sensor_offset: r.temperature()?,
@@ -207,6 +213,7 @@ fn read_payload(r: &mut Reader<'_>) -> R<PersistentState> {
         dim_timeout: DimTimeout::from_code(r.u8()?).ok_or(DecodeError::InvalidValue)?,
         lock_enabled: r.bool()?,
         pin: Pin::new(r.array()?).ok_or(DecodeError::InvalidValue)?,
+        language: Language::English,
     };
     if !settings.is_valid() {
         return Err(DecodeError::InvalidValue);
@@ -265,6 +272,9 @@ fn read_payload(r: &mut Reader<'_>) -> R<PersistentState> {
     }
     let schedule =
         Schedule::from_intervals(&intervals[..count]).ok_or(DecodeError::InvalidValue)?;
+    if version >= 2 {
+        settings.language = Language::from_code(r.u8()?).ok_or(DecodeError::InvalidValue)?;
+    }
     Ok(PersistentState {
         settings,
         schedule,
@@ -294,12 +304,18 @@ pub fn encode(state: &PersistentState, seq: u32, buf: &mut [u8; MAX_RECORD_LEN])
 
 /// The sequence number and length of a record, read from its header alone.
 pub fn peek_header(bytes: &[u8]) -> Result<(u32, usize), DecodeError> {
+    let (_, seq, len) = header(bytes)?;
+    Ok((seq, len))
+}
+
+/// The format version, sequence number and length of a record.
+fn header(bytes: &[u8]) -> Result<(u8, u32, usize), DecodeError> {
     let mut r = Reader { buf: bytes, pos: 0 };
     if r.array::<4>()? != MAGIC {
         return Err(DecodeError::BadMagic);
     }
     let version = r.u8()?;
-    if version != FORMAT_VERSION {
+    if !(OLDEST_VERSION..=FORMAT_VERSION).contains(&version) {
         return Err(DecodeError::UnsupportedVersion(version));
     }
     let seq = r.u32()?;
@@ -307,12 +323,12 @@ pub fn peek_header(bytes: &[u8]) -> Result<(u32, usize), DecodeError> {
     if len > MAX_RECORD_LEN {
         return Err(DecodeError::Truncated);
     }
-    Ok((seq, len))
+    Ok((version, seq, len))
 }
 
 /// Decodes a record; returns its sequence number and state.
 pub fn decode(bytes: &[u8]) -> Result<(u32, PersistentState), DecodeError> {
-    let (seq, len) = peek_header(bytes)?;
+    let (version, seq, len) = header(bytes)?;
     if bytes.len() < len {
         return Err(DecodeError::Truncated);
     }
@@ -330,7 +346,7 @@ pub fn decode(bytes: &[u8]) -> Result<(u32, PersistentState), DecodeError> {
         buf: &bytes[..crc_at],
         pos: HEADER_LEN,
     };
-    let state = read_payload(&mut r)?;
+    let state = read_payload(&mut r, version)?;
     if r.pos != crc_at {
         return Err(DecodeError::InvalidValue);
     }
@@ -349,6 +365,7 @@ mod tests {
         s.settings.pin = Pin::new([4, 0, 9, 1]).unwrap();
         s.settings.dim_timeout = DimTimeout::Minutes5;
         s.settings.sensor_offset = Temperature::from_centi(-120);
+        s.settings.language = Language::Hungarian;
         let today = Date::new(2026, 12, 21).unwrap();
         for _ in 1..MAX_INTERVALS {
             let i = s.schedule.add(today).unwrap();
@@ -418,8 +435,50 @@ mod tests {
     fn newer_versions_are_refused() {
         let mut buf = [0u8; MAX_RECORD_LEN];
         let len = encode(&PersistentState::default(), 1, &mut buf);
-        buf[4] = 2;
-        assert_eq!(decode(&buf[..len]), Err(DecodeError::UnsupportedVersion(2)));
+        buf[4] = FORMAT_VERSION + 1;
+        assert_eq!(
+            decode(&buf[..len]),
+            Err(DecodeError::UnsupportedVersion(FORMAT_VERSION + 1))
+        );
+        buf[4] = 0;
+        assert_eq!(decode(&buf[..len]), Err(DecodeError::UnsupportedVersion(0)));
+    }
+
+    /// Rewrites a record with a new last payload byte (or none) and version.
+    fn rewrite(buf: &mut [u8; MAX_RECORD_LEN], len: usize, version: u8, last: Option<u8>) -> usize {
+        let payload_end = len - CRC_LEN;
+        let end = match last {
+            Some(byte) => {
+                buf[payload_end - 1] = byte;
+                payload_end
+            }
+            None => payload_end - 1,
+        };
+        buf[4] = version;
+        buf[9..11].copy_from_slice(&((end - HEADER_LEN) as u16).to_le_bytes());
+        let crc = crc32(&buf[4..end]);
+        buf[end..end + CRC_LEN].copy_from_slice(&crc.to_le_bytes());
+        end + CRC_LEN
+    }
+
+    #[test]
+    fn version_1_records_read_as_english() {
+        let state = rich_state();
+        let mut buf = [0u8; MAX_RECORD_LEN];
+        let len = encode(&state, 5, &mut buf);
+        // Version 1 had no language byte.
+        let len = rewrite(&mut buf, len, 1, None);
+        let mut expected = state;
+        expected.settings.language = Language::English;
+        assert_eq!(decode(&buf[..len]), Ok((5, expected)));
+    }
+
+    #[test]
+    fn unknown_languages_are_rejected() {
+        let mut buf = [0u8; MAX_RECORD_LEN];
+        let len = encode(&rich_state(), 5, &mut buf);
+        let len = rewrite(&mut buf, len, FORMAT_VERSION, Some(7));
+        assert_eq!(decode(&buf[..len]), Err(DecodeError::InvalidValue));
     }
 
     #[test]

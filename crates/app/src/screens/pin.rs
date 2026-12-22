@@ -5,12 +5,11 @@
 //! factory reset, but not by accident.
 
 use super::{ListScreen, Nav, Screen, Tick};
-use crate::format::{self, Text};
+use crate::format;
 use crate::input::{Button, Gesture, LONG_PRESS_MS};
 use crate::model::{Model, PIN_ATTEMPTS, PIN_LOCKOUT_MS};
 use crate::pages::Page;
 use crate::widgets::{self, WIDTH};
-use core::fmt::Write;
 use thermo_core::Pin;
 use thermo_gfx::fonts::{LARGE, MEDIUM_BOLD, SMALL};
 use thermo_gfx::text::{draw_text_in, Align};
@@ -56,6 +55,9 @@ impl PinEntry {
         self.purpose
     }
 
+    // Not inlined: each screen's handling in its own stack frame keeps the
+    // dispatcher's small (the ESP8266's compiler fails on large frames).
+    #[inline(never)]
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         let blocked = self.purpose == PinPurpose::Unlock && model.pin_blocked_for().is_some();
         match gesture {
@@ -105,9 +107,9 @@ impl PinEntry {
                     if model.pin_failures >= PIN_ATTEMPTS {
                         model.pin_failures = 0;
                         model.pin_blocked_until = Some(model.now_ms + PIN_LOCKOUT_MS);
-                        model.show_toast("Too many tries");
+                        model.show_toast(model.strings().msg_too_many_tries);
                     } else {
-                        model.show_toast("Wrong PIN");
+                        model.show_toast(model.strings().msg_wrong_pin);
                     }
                     Nav::Stay
                 }
@@ -120,7 +122,7 @@ impl PinEntry {
             }
             PinPurpose::ConfirmPin { first, enable_lock } => {
                 if first != entered {
-                    model.show_toast("PINs differ");
+                    model.show_toast(model.strings().msg_pins_differ);
                     return Nav::Replace(Screen::Pin(PinEntry::new(PinPurpose::NewPin {
                         enable_lock,
                     })));
@@ -135,10 +137,11 @@ impl PinEntry {
                 }
                 // The user just proved they know it.
                 model.unlocked = true;
+                let s = model.strings();
                 model.show_toast(if enable_lock {
-                    "Lock on"
+                    s.msg_lock_on
                 } else {
-                    "PIN changed"
+                    s.msg_pin_changed
                 });
                 Nav::Pop(1)
             }
@@ -154,17 +157,18 @@ impl PinEntry {
             model.unlocked = true;
             model.pin_failures = 0;
             model.pin_blocked_until = None;
-            model.show_toast("PIN reset, lock off");
+            model.show_toast(model.strings().msg_pin_reset_lock_off);
             return Nav::Replace(Screen::List(ListScreen::new(Page::Main)));
         }
         Nav::Stay
     }
 
     pub fn render(&self, f: &mut Frame, model: &Model) {
+        let s = model.strings();
         let title = match self.purpose {
-            PinPurpose::Unlock => "Enter PIN",
-            PinPurpose::NewPin { .. } => "New PIN",
-            PinPurpose::ConfirmPin { .. } => "Repeat new PIN",
+            PinPurpose::Unlock => s.enter_pin,
+            PinPurpose::NewPin { .. } => s.new_pin,
+            PinPurpose::ConfirmPin { .. } => s.repeat_pin,
         };
         widgets::title_bar(f, title);
 
@@ -180,7 +184,7 @@ impl PinEntry {
                 f,
                 &MEDIUM_BOLD,
                 Rect::new(0, 17, WIDTH, 12),
-                "Keep holding MODE",
+                s.keep_holding_mode[0],
                 Align::Center,
                 Color::On,
             );
@@ -188,7 +192,7 @@ impl PinEntry {
                 f,
                 &SMALL,
                 Rect::new(0, 31, WIDTH, 9),
-                "to reset the PIN",
+                s.keep_holding_mode[1],
                 Align::Center,
                 Color::On,
             );
@@ -201,8 +205,7 @@ impl PinEntry {
             return;
         }
         if let Some(ms) = blocked {
-            let mut t = Text::new();
-            let _ = write!(t, "Wait {} s", ms.div_ceil(1000));
+            let t = s.wait(ms.div_ceil(1000));
             draw_text_in(
                 f,
                 &MEDIUM_BOLD,
@@ -211,7 +214,7 @@ impl PinEntry {
                 Align::Center,
                 Color::On,
             );
-            widgets::hint(f, "Hold MODE 10 s to reset");
+            widgets::hint(f, s.hint_hold_mode);
             return;
         }
 
@@ -221,11 +224,11 @@ impl PinEntry {
             let r = Rect::new(x0 + i as i32 * (w + gap), y, w, 24);
             if i == self.position {
                 draw::fill_round_rect(f, r, 3, Color::On);
-                let mut s = format::number(digit as u64);
-                if s.is_empty() {
-                    s.push_str("0");
+                let mut digit = format::number(digit as u64);
+                if digit.is_empty() {
+                    digit.push_str("0");
                 }
-                draw_text_in(f, &LARGE, r, s.as_str(), Align::Center, Color::Off);
+                draw_text_in(f, &LARGE, r, digit.as_str(), Align::Center, Color::Off);
             } else {
                 draw::round_rect(f, r, 3, Color::On);
                 if i < self.position {
@@ -240,17 +243,10 @@ impl PinEntry {
         }
         let hint = match self.purpose {
             PinPurpose::Unlock if model.pin_failures > 0 => {
-                let mut t = Text::new();
-                let left = PIN_ATTEMPTS - model.pin_failures;
-                let _ = write!(
-                    t,
-                    "Wrong PIN, {left} {} left",
-                    if left == 1 { "try" } else { "tries" }
-                );
-                t
+                s.tries_left((PIN_ATTEMPTS - model.pin_failures) as u64)
             }
-            PinPurpose::Unlock => format::text("Hold MODE 10 s to reset"),
-            _ => format::text("Knob: digit  Press: next"),
+            PinPurpose::Unlock => format::text(s.hint_hold_mode),
+            _ => format::text(s.hint_digit_next),
         };
         widgets::hint(f, hint.as_str());
     }

@@ -162,8 +162,8 @@ describe('browser emulator', () => {
         await expectText('Schedule');
         await page.screenshot({ path: `${shots}/menu.png` });
         // Down to Information (Back, Schedule, Normal temp, Clock, Display,
-        // Heating, Security, Information) with the keyboard.
-        for (let i = 0; i < 7; i++) {
+        // Heating, Security, Language, Information) with the keyboard.
+        for (let i = 0; i < 8; i++) {
             await page.keyboard.press('ArrowRight');
             await sleep(150);
         }

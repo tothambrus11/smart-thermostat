@@ -30,6 +30,9 @@ impl DaysEditor {
         }
     }
 
+    // Not inlined: each screen's handling in its own stack frame keeps the
+    // dispatcher's small (the ESP8266's compiler fails on large frames).
+    #[inline(never)]
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         match gesture {
             Gesture::Turn(turn) => {
@@ -38,7 +41,7 @@ impl DaysEditor {
             }
             Gesture::Click(Button::Select) if self.cursor == OK => {
                 if self.days.is_empty() {
-                    model.show_toast("Pick at least one day");
+                    model.show_toast(model.strings().msg_pick_a_day);
                     return Nav::Stay;
                 }
                 let unchanged =
@@ -60,16 +63,16 @@ impl DaysEditor {
         }
     }
 
-    pub fn render(&self, f: &mut Frame, _model: &Model) {
-        widgets::title_bar(f, "Days");
+    pub fn render(&self, f: &mut Frame, model: &Model) {
+        let s = model.strings();
+        widgets::title_bar(f, s.days);
         let total = 7 * BOX + 6 * GAP;
         let x0 = (WIDTH - total) / 2;
         let y = 17;
         for day in Weekday::ALL {
             let i = day.index() as i32;
             let r = Rect::new(x0 + i * (BOX + GAP), y, BOX, BOX);
-            let mut buf = [0u8; 4];
-            let letter = day.letter().encode_utf8(&mut buf);
+            let letter = s.weekday_letter(day);
             if self.days.contains(day) {
                 draw::fill_round_rect(f, r, 2, Color::On);
                 draw_text_in(f, &MEDIUM_BOLD, r, letter, Align::Center, Color::Off);
@@ -90,9 +93,9 @@ impl DaysEditor {
             }
         }
         let ok = Rect::new(WIDTH - 34, 40, 32, 14);
-        widgets::button(f, ok, "OK", self.cursor == OK);
+        widgets::button(f, ok, s.ok_button, self.cursor == OK);
         let name = if self.cursor < OK {
-            Weekday::from_index(self.cursor as u8).short_name()
+            s.weekday(Weekday::from_index(self.cursor as u8))
         } else {
             ""
         };
@@ -104,6 +107,6 @@ impl DaysEditor {
             Align::Left,
             Color::On,
         );
-        widgets::hint(f, "Press: on/off");
+        widgets::hint(f, s.hint_day_on_off);
     }
 }

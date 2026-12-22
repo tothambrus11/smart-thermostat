@@ -198,6 +198,22 @@ pub static CHEVRON: Image = Image {
 static CHEVRON_DATA: [u8; 7] = [0x80, 0x40, 0x20, 0x10, 0x20, 0x40, 0x80];
 
 /// ```text
+/// ...#
+/// ..#.
+/// .#..
+/// #...
+/// .#..
+/// ..#.
+/// ...#
+/// ```
+pub static BACK: Image = Image {
+    width: 4,
+    height: 7,
+    data: &BACK_DATA,
+};
+static BACK_DATA: [u8; 7] = [0x10, 0x20, 0x40, 0x80, 0x40, 0x20, 0x10];
+
+/// ```text
 /// ...#...
 /// ...#...
 /// ...#...

@@ -25,7 +25,7 @@ pub mod time;
 
 pub use night::{NightOverride, ToggleResult};
 pub use schedule::{Interval, IntervalKind, Repeat, Schedule};
-pub use settings::{DimTimeout, Pin, Settings};
+pub use settings::{DimTimeout, Language, Pin, Settings};
 pub use temperature::Temperature;
 pub use thermostat::{CycleLimits, PersistentState, Status, TargetSource, Thermostat};
 pub use time::{Date, DateTime, TimeOfDay, Weekday, WeekdaySet};

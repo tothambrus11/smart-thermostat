@@ -121,6 +121,9 @@ impl DateTimeEditor {
         self.day = self.day.min(days_in_month(self.year, self.month));
     }
 
+    // Not inlined: each screen's handling in its own stack frame keeps the
+    // dispatcher's small (the ESP8266's compiler fails on large frames).
+    #[inline(never)]
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         match gesture {
             Gesture::Turn(turn) => {
@@ -162,7 +165,7 @@ impl DateTimeEditor {
                 let now = DateTime::at(date, time);
                 model.clock = Some(now);
                 model.pending_clock = Some(now);
-                model.show_toast("Clock set");
+                model.show_toast(model.strings().msg_clock_set);
                 Nav::Pop(1)
             }
             EditTarget::IntervalStart(i) | EditTarget::IntervalEnd(i) => {
@@ -188,9 +191,9 @@ impl DateTimeEditor {
                         let end = x.start_moment().add_seconds(3600);
                         x.end = end.time_of_day();
                         x.end_date = end.date();
-                        model.show_toast("End moved");
+                        model.show_toast(model.strings().msg_end_moved);
                     } else {
-                        model.show_toast("End must be later");
+                        model.show_toast(model.strings().msg_end_must_be_later);
                         return Nav::Stay;
                     }
                 }
@@ -204,11 +207,12 @@ impl DateTimeEditor {
         }
     }
 
-    pub fn render(&self, f: &mut Frame, _model: &Model) {
+    pub fn render(&self, f: &mut Frame, model: &Model) {
+        let s = model.strings();
         let title = match self.target {
-            EditTarget::Clock => "Set clock",
-            EditTarget::IntervalStart(_) => "Start",
-            EditTarget::IntervalEnd(_) => "End",
+            EditTarget::Clock => s.set_clock,
+            EditTarget::IntervalStart(_) => s.start,
+            EditTarget::IntervalEnd(_) => s.end,
         };
         widgets::title_bar(f, title);
         let part = self.part();
@@ -266,7 +270,7 @@ impl DateTimeEditor {
 
         if self.with_date {
             let mut day = Text::new();
-            day.push_str(self.date().weekday().short_name());
+            day.push_str(s.weekday(self.date().weekday()));
             thermo_gfx::text::draw_text_in(
                 f,
                 &MEDIUM,
@@ -280,9 +284,9 @@ impl DateTimeEditor {
         widgets::hint(
             f,
             if last {
-                "Knob: change  Press: save"
+                s.hint_change_save
             } else {
-                "Knob: change  Press: next"
+                s.hint_change_next
             },
         );
     }

@@ -2,6 +2,7 @@
 
 use super::Nav;
 use crate::input::{Button, Gesture};
+use crate::lang::Strings;
 use crate::model::Model;
 use crate::widgets::{self, WIDTH};
 use thermo_gfx::fonts::MEDIUM;
@@ -27,16 +28,18 @@ impl Confirm {
         Confirm { action, yes: false }
     }
 
-    fn texts(&self) -> (&'static str, &'static str, &'static str) {
+    /// The title and the question's two lines.
+    fn texts(&self, s: &Strings) -> (&'static str, [&'static str; 2]) {
         match self.action {
-            ConfirmAction::FactoryReset => {
-                ("Factory reset", "Erase all settings", "and the schedule?")
-            }
-            ConfirmAction::ResetPin => ("Reset PIN", "Forget the PIN and", "turn the lock off?"),
-            ConfirmAction::DeleteInterval(_) => ("Delete", "Delete this", "interval?"),
+            ConfirmAction::FactoryReset => (s.factory_reset, s.confirm_factory_reset),
+            ConfirmAction::ResetPin => (s.reset_pin, s.confirm_reset_pin),
+            ConfirmAction::DeleteInterval(_) => (s.delete, s.confirm_delete),
         }
     }
 
+    // Not inlined: each screen's handling in its own stack frame keeps the
+    // dispatcher's small (the ESP8266's compiler fails on large frames).
+    #[inline(never)]
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         match gesture {
             Gesture::Turn(turn) => {
@@ -57,12 +60,12 @@ impl Confirm {
             ConfirmAction::FactoryReset => {
                 model.thermostat.factory_reset();
                 model.save_now = true;
-                model.show_toast("Settings erased");
+                model.show_toast(model.strings().msg_settings_erased);
                 Nav::Home
             }
             ConfirmAction::ResetPin => {
                 model.thermostat.settings_mut().reset_pin();
-                model.show_toast("PIN reset");
+                model.show_toast(model.strings().msg_pin_reset);
                 Nav::Pop(1)
             }
             ConfirmAction::DeleteInterval(i) => {
@@ -73,7 +76,7 @@ impl Confirm {
                     .is_some_and(|x| !x.is_night())
                 {
                     let _ = model.thermostat.schedule_mut().remove(i);
-                    model.show_toast("Interval deleted");
+                    model.show_toast(model.strings().msg_interval_deleted);
                 }
                 // Close the question and the deleted interval's page.
                 Nav::Pop(2)
@@ -81,8 +84,9 @@ impl Confirm {
         }
     }
 
-    pub fn render(&self, f: &mut Frame, _model: &Model) {
-        let (title, line1, line2) = self.texts();
+    pub fn render(&self, f: &mut Frame, model: &Model) {
+        let s = model.strings();
+        let (title, [line1, line2]) = self.texts(s);
         widgets::title_bar(f, title);
         draw_text_in(
             f,
@@ -100,7 +104,7 @@ impl Confirm {
             Align::Center,
             Color::On,
         );
-        widgets::button(f, Rect::new(14, 46, 44, 16), "No", !self.yes);
-        widgets::button(f, Rect::new(70, 46, 44, 16), "Yes", self.yes);
+        widgets::button(f, Rect::new(14, 46, 44, 16), s.no, !self.yes);
+        widgets::button(f, Rect::new(70, 46, 44, 16), s.yes, self.yes);
     }
 }

@@ -330,7 +330,8 @@ impl<B: Board, F: Flash> Firmware<B, F> {
         self.clock.write_pending = true;
         self.clock.next_read_ms = now + self.config.timing.rtc_period_ms;
         if !self.store_clock(now) {
-            self.app.model_mut().show_toast("Clock chip error");
+            let model = self.app.model_mut();
+            model.show_toast(model.strings().msg_clock_chip_error);
         }
     }
 

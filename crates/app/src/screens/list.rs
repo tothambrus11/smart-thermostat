@@ -71,6 +71,9 @@ impl ListScreen {
         self.top = self.top.min(len.saturating_sub(VISIBLE_ROWS));
     }
 
+    // Not inlined: each screen's handling in its own stack frame keeps the
+    // dispatcher's small (the ESP8266's compiler fails on large frames).
+    #[inline(never)]
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         let items = self.page.items(model);
         // The model can change under the list (an interval deleted from
@@ -135,7 +138,7 @@ impl ListScreen {
             Item::Toggle(Toggle::Lock) => {
                 if model.thermostat.settings().lock_enabled {
                     model.thermostat.settings_mut().lock_enabled = false;
-                    model.show_toast("Lock off");
+                    model.show_toast(model.strings().msg_lock_off);
                     Nav::Stay
                 } else {
                     Nav::Push(Screen::Pin(PinEntry::new(PinPurpose::NewPin {
@@ -148,11 +151,11 @@ impl ListScreen {
                 let today = model.today();
                 match model.thermostat.schedule_mut().add(today) {
                     Ok(i) => {
-                        model.show_toast("Added, turned off");
+                        model.show_toast(model.strings().msg_added_off);
                         Nav::Push(Screen::List(ListScreen::new(Page::Interval(i))))
                     }
                     Err(_) => {
-                        model.show_toast("Schedule is full");
+                        model.show_toast(model.strings().msg_schedule_full);
                         Nav::Stay
                     }
                 }
@@ -173,7 +176,7 @@ impl ListScreen {
                 };
                 if let Ok(new) = moved {
                     self.page = Page::Interval(new);
-                    let mut msg = format::text("Priority ");
+                    let mut msg = format::text(model.strings().msg_priority);
                     msg.push_str(format::number(new as u64 + 1).as_str());
                     model.show_toast(msg.as_str());
                     // Keep the cursor on a move row if there still is one.
@@ -240,6 +243,12 @@ impl ListScreen {
             };
 
             let mut x = 2;
+            // Both chevrons stand on the same line.
+            let chevron_y = y + 3;
+            if view.back {
+                widgets::icon(f, &icons::BACK, Point::new(x, chevron_y), fg);
+                x += icons::BACK.width as i32 + 4;
+            }
             if let Some(icon) = view.icon {
                 widgets::icon(f, icon, Point::new(x, y + 1), fg);
                 x += icon.width as i32 + 3;
@@ -247,7 +256,7 @@ impl ListScreen {
 
             // The value: the draft while editing, boxed and with arrows.
             let value = match editing {
-                Some((field, draft)) => field.format(draft),
+                Some((field, draft)) => field.format(draft, model.strings()),
                 None => view.value,
             };
             let mut value_width = MEDIUM.text_width(value.as_str());
@@ -273,7 +282,7 @@ impl ListScreen {
                 );
                 value_width = box_width + 1;
             } else if view.opens {
-                widgets::icon(f, &icons::CHEVRON, Point::new(right - 7, y + 3), fg);
+                widgets::icon(f, &icons::CHEVRON, Point::new(right - 7, chevron_y), fg);
                 if !value.is_empty() {
                     draw_text_in(
                         f,

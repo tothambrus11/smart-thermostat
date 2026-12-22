@@ -567,7 +567,7 @@ fn factory_reset_restores_defaults_and_requests_a_save() {
         .schedule_mut()
         .add(Date::MIN)
         .unwrap();
-    ui.menu(8);
+    ui.menu(9); // Factory reset
     ui.ok();
     ui.turn(1);
     ui.ok();
@@ -701,4 +701,64 @@ fn a_mode_hold_from_before_the_pin_screen_does_not_count() {
     // Held on for ten seconds on the PIN screen, it does reset.
     ui.step(9600);
     assert!(!ui.model().thermostat.settings().lock_enabled);
+}
+
+#[test]
+fn the_language_is_switched_from_the_menu() {
+    use thermo_app::pages::{Field, Item, Page};
+    use thermo_core::Language;
+    let mut ui = Ui::new();
+    let language = |ui: &Ui| ui.model().thermostat.settings().language;
+    let title = |ui: &Ui| match ui.app.screen() {
+        Screen::List(list) => list.page().title(ui.model()),
+        _ => panic!("not a list"),
+    };
+    ui.menu(7);
+    let Screen::List(list) = ui.app.screen() else {
+        panic!("not a list")
+    };
+    assert_eq!(
+        list.selected_item(ui.model()),
+        Some(Item::Field(Field::Language))
+    );
+    assert_eq!(title(&ui).as_str(), "Menu");
+
+    // Turning only previews the choice, by its own name.
+    ui.ok();
+    ui.turn(1);
+    assert_eq!(language(&ui), Language::English);
+    ui.ok();
+    assert_eq!(language(&ui), Language::Hungarian);
+    assert_eq!(title(&ui).as_str(), "Menü");
+    let row = |ui: &Ui, item: Item| item.view(ui.model()).label;
+    assert_eq!(row(&ui, Item::Back).as_str(), "Vissza");
+    assert_eq!(row(&ui, Item::Link(Page::Schedule)).as_str(), "Ütemezés");
+    assert_eq!(
+        Item::Field(Field::Language).view(ui.model()).value.as_str(),
+        "Magyar"
+    );
+
+    // Everything else follows: messages, the home screen.
+    ui.back();
+    assert!(ui.is_home());
+    ui.back(); // MODE at home: night mode
+    assert_eq!(ui.model().toast.unwrap().0.as_str(), "Éjszakai mód be");
+
+    // A factory reset keeps the language.
+    ui.step(2000);
+    ui.menu(9);
+    ui.ok();
+    ui.turn(1);
+    ui.ok();
+    assert!(ui.is_home());
+    assert_eq!(language(&ui), Language::Hungarian);
+    assert_eq!(ui.model().toast.unwrap().0.as_str(), "Beállítások törölve");
+
+    // And back, wrapping around the two languages.
+    ui.menu(7);
+    ui.ok();
+    ui.turn(-1);
+    ui.ok();
+    assert_eq!(language(&ui), Language::English);
+    assert_eq!(title(&ui).as_str(), "Menu");
 }

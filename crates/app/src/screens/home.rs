@@ -32,12 +32,15 @@ impl Home {
             .is_some_and(|t| now_ms.saturating_sub(t) < ADJUST_DISPLAY_MS)
     }
 
+    // Not inlined: each screen's handling in its own stack frame keeps the
+    // dispatcher's small (the ESP8266's compiler fails on large frames).
+    #[inline(never)]
     pub fn gesture(&mut self, gesture: Gesture, model: &mut Model) -> Nav {
         let locked = model.needs_pin();
         match gesture {
             Gesture::Turn(turn) => {
                 if locked {
-                    model.show_toast("Locked");
+                    model.show_toast(model.strings().msg_locked);
                 } else {
                     let clock = model.clock;
                     model
@@ -55,16 +58,17 @@ impl Home {
                 }
             }
             Gesture::Click(Button::Mode) => {
+                let s = model.strings();
                 if locked {
-                    model.show_toast("Locked");
+                    model.show_toast(s.msg_locked);
                     return Nav::Stay;
                 }
                 let clock = model.clock;
                 let message = match model.thermostat.toggle_night(clock) {
-                    ToggleResult::NightOn => "Night mode on",
-                    ToggleResult::NightOff => "Night mode off",
-                    ToggleResult::Disabled if clock.is_none() => "Set the clock first",
-                    ToggleResult::Disabled => "Night is disabled",
+                    ToggleResult::NightOn => s.msg_night_on,
+                    ToggleResult::NightOff => s.msg_night_off,
+                    ToggleResult::Disabled if clock.is_none() => s.msg_set_clock_first,
+                    ToggleResult::Disabled => s.msg_night_disabled,
                 };
                 model.show_toast(message);
                 Nav::Stay
@@ -76,11 +80,12 @@ impl Home {
     pub fn render(&self, f: &mut Frame, model: &Model) {
         let status = model.thermostat.status();
         let hw = &model.hardware;
+        let s = model.strings();
 
         // Status bar: clock on the left, state icons on the right.
         let clock = model
             .clock
-            .map_or(format::text("--:--"), format::weekday_time);
+            .map_or(format::text("--:--"), |now| format::weekday_time(now, s));
         draw_text_in(
             f,
             &SMALL,
@@ -138,9 +143,9 @@ impl Home {
         // Second line: the set point, or a label while adjusting.
         let mut line = Text::new();
         if adjusting {
-            line.push_str("Set target");
+            line.push_str(s.set_target);
         } else {
-            let _ = write!(line, "Target {}°", status_target(model));
+            let _ = write!(line, "{} {}°", s.target, status_target(model));
         }
         draw_text_in(
             f,
@@ -153,13 +158,13 @@ impl Home {
 
         // Bottom line: a warning, or what sets the target.
         let warning = if hw.sensor == SensorHealth::Fault {
-            Some("SENSOR ERROR - heat off")
+            Some(s.sensor_error)
         } else if hw.clock == ClockHealth::Fault {
-            Some("CLOCK ERROR")
+            Some(s.clock_error)
         } else if hw.clock == ClockHealth::NotSet || model.clock.is_none() {
-            Some("Clock not set")
+            Some(s.clock_not_set)
         } else if !hw.storage_ok {
-            Some("SAVE FAILED")
+            Some(s.save_failed)
         } else {
             None
         };
@@ -192,25 +197,29 @@ fn status_target(model: &Model) -> thermo_core::Temperature {
 
 /// "Night until 06:00", "Normal", "Interval 2 until 14:00"...
 fn source_text(model: &Model, source: TargetSource) -> Text {
+    let s = model.strings();
     let mut t = Text::new();
     match source {
         TargetSource::ClockUnset => {
-            t.push_str("Normal (no clock)");
+            t.push_str(s.normal_no_clock);
         }
         TargetSource::Default => {
-            t.push_str("Normal");
+            t.push_str(s.normal);
         }
         TargetSource::Interval(i) => {
             if let Some(interval) = model.thermostat.schedule().get(i) {
-                if interval.is_night() {
-                    let _ = write!(t, "Night until {}", format::time(interval.end).as_str());
-                } else {
-                    let _ = write!(t, "Interval {} until ", i + 1);
-                    if interval.repeat == Repeat::Once {
-                        let _ = write!(t, "{} ", format::short_date(interval.end_date).as_str());
-                    }
-                    t.push_str(format::time(interval.end).as_str());
+                // The end: "06:00", or for a one-off "24.12. 18:00".
+                let mut end = Text::new();
+                if interval.repeat == Repeat::Once && !interval.is_night() {
+                    end.push_str(format::short_date(interval.end_date, s).as_str());
+                    end.push_str(" ");
                 }
+                end.push_str(format::time(interval.end).as_str());
+                t = if interval.is_night() {
+                    s.until(s.night, end.as_str())
+                } else {
+                    s.until(s.numbered(s.interval, i as u64 + 1).as_str(), end.as_str())
+                };
             }
         }
     }

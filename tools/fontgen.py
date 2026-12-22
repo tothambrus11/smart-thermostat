@@ -12,12 +12,22 @@ from PIL import Image, ImageDraw, ImageFont
 
 DEJAVU = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/truetype/dejavu"
 ASCII = "".join(chr(c) for c in range(32, 127)) + "\u00b0\u00b1\u00b7"
+# The accented letters of Hungarian.
+HUNGARIAN = "\u00e1\u00e9\u00ed\u00f3\u00f6\u0151\u00fa\u00fc\u0171\u00c1\u00c9\u00cd\u00d3\u00d6\u0150\u00da\u00dc\u0170"
+TEXT = ASCII + HUNGARIAN
+# Accented capitals: the letter and its accent.
+CAPITALS = {
+    "\u00c1": ("A", "acute"), "\u00c9": ("E", "acute"), "\u00cd": ("I", "acute"),
+    "\u00d3": ("O", "acute"), "\u00da": ("U", "acute"),
+    "\u00d6": ("O", "umlaut"), "\u00dc": ("U", "umlaut"),
+    "\u0150": ("O", "double"), "\u0170": ("U", "double"),
+}
 
 FONTS = [
     # (rust name, file, pixel size, characters, doc)
-    ("SMALL", "DejaVuSans.ttf", 8, ASCII, "Small proportional font for status lines (about 9 px high)."),
-    ("MEDIUM", "DejaVuSans.ttf", 11, ASCII, "Proportional font for menus and labels (about 12 px high)."),
-    ("MEDIUM_BOLD", "DejaVuSans-Bold.ttf", 11, ASCII, "Bold variant of MEDIUM for titles and emphasis."),
+    ("SMALL", "DejaVuSans.ttf", 8, TEXT, "Small proportional font for status lines (about 9 px high)."),
+    ("MEDIUM", "DejaVuSans.ttf", 11, TEXT, "Proportional font for menus and labels (about 12 px high)."),
+    ("MEDIUM_BOLD", "DejaVuSans-Bold.ttf", 11, TEXT, "Bold variant of MEDIUM for titles and emphasis."),
     ("LARGE", "DejaVuSans-Bold.ttf", 26, " -.0123456789:C\u00b0", "Large digits for the set-point on the home screen."),
 ]
 
@@ -39,12 +49,57 @@ def render(font, ch):
     return advance, ink
 
 
+def squash(ink, top, bottom):
+    """Drops one row of a letter that repeats the row above it: the one
+    nearest the middle, below it on a tie."""
+    rows = {y: frozenset(x for x, yy in ink if yy == y) for y in range(top, bottom + 1)}
+    repeats = [y for y in range(top + 1, bottom + 1) if rows[y] == rows[y - 1]]
+    middle = (top + bottom) / 2
+    drop = min(repeats, key=lambda y: (abs(y - middle), -y))
+    return [(x, y + 1 if y < drop else y) for x, y in ink if y != drop]
+
+
+def capital(font, ch, line_top):
+    """An accented capital that fits the line: DejaVu's own glyph where it
+    does; otherwise the letter one row shorter, a blank row, and a one-row
+    accent, as small pixel fonts draw them."""
+    advance, ink = render(font, ch)
+    if min(y for _, y in ink) >= line_top:
+        return advance, ink
+    base, accent = CAPITALS[ch]
+    _, letter = render(font, base)
+    top = min(y for _, y in letter)
+    bottom = max(y for _, y in letter)
+    x0 = min(x for x, _ in letter)
+    x1 = max(x for x, _ in letter)
+    width = x1 - x0 + 1
+    if accent == "acute":
+        middle = x0 + width // 2
+        columns = [middle, middle + 1]
+    elif accent == "umlaut":
+        # DejaVu's own dots.
+        columns = sorted({x for x, y in ink if y < top})
+    else:
+        # Two short strokes, apart from the dots of an umlaut.
+        k = max(0, (width - 5) // 2)
+        columns = [x0 + k, x0 + k + 1, x1 - k - 1, x1 - k]
+    row = top - 1
+    assert row >= line_top, (ch, row, line_top)
+    return advance, squash(letter, top, bottom) + [(x, row) for x in columns]
+
+
 def generate(name, path, size, chars, doc):
     font = ImageFont.truetype(f"{DEJAVU}/{path}", size)
     asc, _ = font.getmetrics()
-    rendered = {ch: render(font, ch) for ch in chars}
-    ys = [y for _, ink in rendered.values() for _, y in ink]
-    ymin, ymax = min(ys), max(ys) + 1
+    # The line's height comes from ASCII alone, so adding letters never
+    # moves text or makes lines taller.
+    ascii_ink = [y for ch in chars if ch in ASCII for _, y in render(font, ch)[1]]
+    ymin, ymax = min(ascii_ink), max(ascii_ink) + 1
+    rendered = {
+        ch: capital(font, ch, ymin) if ch in CAPITALS else render(font, ch) for ch in chars
+    }
+    for ch, (_, ink) in rendered.items():
+        assert all(ymin <= y < ymax for _, y in ink), (name, ch)
     height = ymax - ymin
     baseline = PAD + asc - ymin
     stride = (height + 7) // 8

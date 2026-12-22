@@ -111,6 +111,16 @@ ICONS = {
 .#..
 #...
 """,
+    # The chevron of rows that open a page, pointing back.
+    "BACK": """
+...#
+..#.
+.#..
+#...
+.#..
+..#.
+...#
+""",
     "PLUS": """
 ...#...
 ...#...
