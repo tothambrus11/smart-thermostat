@@ -1,4 +1,5 @@
-// The emulator page: starts the VM worker, draws the simulator's frames on
+// The emulator page: starts the engine's worker (the VM, or the direct
+// WebAssembly build), draws the simulator's frames on
 // the OLED canvas, and turns clicks, the wheel and keys into the simulator's
 // commands (crates/sim/src/protocol.rs).
 
@@ -46,32 +47,41 @@ window.thermo = debug;
 // ---- Cross-origin isolation ------------------------------------------------
 
 async function ensureIsolated() {
-    if (self.crossOriginIsolated) {
-        // A hard reload bypasses the service worker: allow one more reload then.
-        sessionStorage.removeItem('coi-reload');
-        return true;
-    }
-    if (!('serviceWorker' in navigator)) return false;
-    // sw.js adds the headers; it takes effect for the next load.
-    const reloaded = sessionStorage.getItem('coi-reload');
     try {
-        await navigator.serviceWorker.register('sw.js');
-        await navigator.serviceWorker.ready;
+        if (self.crossOriginIsolated) {
+            // A hard reload bypasses the service worker: allow one more reload then.
+            sessionStorage.removeItem('coi-reload');
+            return true;
+        }
+        // In a frame (an embedding site) the reload trick is not ours to
+        // play, and service workers are often refused there.
+        if (self !== top || !('serviceWorker' in navigator)) return false;
+        // sw.js adds the headers; it takes effect for the next load.
+        const reloaded = sessionStorage.getItem('coi-reload');
+        // Where registration is quietly ignored, it never settles: give up.
+        const ready = navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready);
+        const refused = new Promise((_, reject) => setTimeout(() => reject(new Error('no service worker')), 3000));
+        await Promise.race([ready, refused]);
+        if (!reloaded) {
+            sessionStorage.setItem('coi-reload', '1');
+            location.reload();
+            return new Promise(() => {});
+        }
     } catch (e) {
-        // Refused (private mode, blocked by policy...): no isolation.
-        debug.errors.push(`service worker: ${e.message}`);
-        return false;
-    }
-    if (!reloaded) {
-        sessionStorage.setItem('coi-reload', '1');
-        location.reload();
-        return new Promise(() => {});
+        // Refused (a sandboxed frame, private mode, a policy): no isolation.
+        debug.errors.push(`isolation: ${e.message}`);
     }
     return false;
 }
 
-// ---- The VM ----------------------------------------------------------------
+// ---- The engine ------------------------------------------------------------
+//
+// 'vm': the simulator in Linux under QEMU (worker.js); needs a cross-origin
+// isolated page. 'direct': the same Rust code compiled to WebAssembly
+// (direct-worker.js), which runs anywhere, e.g. in a sandboxed frame that
+// allows no service worker. Both speak the simulator's line protocol.
 
+let engine = 'vm';
 let worker = null;
 let stdin = null;
 let stdinState = null;
@@ -80,6 +90,10 @@ let outBuffer = '';
 const encoder = new TextEncoder();
 
 function send(line) {
+    if (engine === 'direct') {
+        worker?.postMessage({ line });
+        return;
+    }
     pending.push(line + '\n');
     pump();
 }
@@ -122,8 +136,6 @@ function start() {
         clearTimeout(w.timer);
         w.resolve(false);
     }
-    stdin = new SharedArrayBuffer(8 + STDIN_BYTES);
-    stdinState = new Int32Array(stdin, 0, 2);
     const params = new URLSearchParams(location.search);
     const args = [];
     for (const name of ['start', 'speed', 'room', 'outside']) {
@@ -131,8 +143,15 @@ function start() {
     }
     if (params.has('ds1307')) args.push('--ds1307');
     const loaded = new Map();
-    showOverlay('Loading the VM…', 0);
-    worker = new Worker('worker.js', { type: 'module' });
+    if (engine === 'direct') {
+        showOverlay('Loading the firmware…');
+        worker = new Worker('direct-worker.js', { type: 'module' });
+    } else {
+        stdin = new SharedArrayBuffer(8 + STDIN_BYTES);
+        stdinState = new Int32Array(stdin, 0, 2);
+        showOverlay('Loading the VM…', 0);
+        worker = new Worker('worker.js', { type: 'module' });
+    }
     worker.onmessage = ({ data }) => {
         switch (data.type) {
             case 'loading': {
@@ -161,7 +180,7 @@ function start() {
                 break;
             case 'done':
                 debug.exitCode = data.code;
-                showOverlay(`The emulator stopped (exit code ${data.code}). Restart it below; the VM log has details.`);
+                showOverlay(`The emulator stopped (exit code ${data.code}). Restart it below; the log has details.`);
                 break;
         }
     };
@@ -169,7 +188,7 @@ function start() {
         debug.errors.push(String(e.message));
         showOverlay(`The emulator failed: ${e.message}`);
     };
-    worker.postMessage({ stdin, args });
+    worker.postMessage(engine === 'direct' ? { args } : { stdin, args });
 }
 
 function onOutput(text) {
@@ -415,8 +434,8 @@ function applyEnvironment() {
 // ---- Start -----------------------------------------------------------------
 
 draw();
-if (await ensureIsolated()) {
-    start();
-} else {
-    showOverlay('This browser cannot run the emulator here: it needs a cross-origin isolated page (SharedArrayBuffer). Try a current Chrome, Edge or Firefox.');
-}
+// #direct asks for the WebAssembly build even where the VM could run.
+engine = location.hash !== '#direct' && (await ensureIsolated()) ? 'vm' : 'direct';
+debug.engine = engine;
+document.body.dataset.engine = engine;
+start();

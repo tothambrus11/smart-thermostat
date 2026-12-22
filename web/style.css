@@ -93,3 +93,6 @@ main {
 }
 details { margin-top: 1rem; }
 #log { max-height: 240px; overflow: auto; font-size: 0.75rem; background: #111317; padding: 0.5rem; white-space: pre-wrap; }
+
+/* Text for one engine only (body[data-engine] is set by app.js). */
+body:not([data-engine=vm]) .vm-only, body:not([data-engine=direct]) .direct-only { display: none; }

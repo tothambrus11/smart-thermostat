@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart thermostat emulator</title>
+<meta name="claude:search" content="An interactive emulator of a smart thermostat: a small OLED screen, a MODE button and a rotary knob that you turn with the mouse wheel or by dragging. The real firmware runs in the browser, so you can set temperatures, edit heating intervals, lock it with a PIN and watch the relay heat a simulated room. Panels let you change the room and outside temperature and inject faults such as an unplugged sensor or a power cut.">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
     <h1>Smart thermostat</h1>
-    <p>The real firmware on emulated hardware, running in Linux under QEMU in your browser.</p>
+    <p class="vm-only">The real firmware on emulated hardware, running in Linux under QEMU in your browser.</p>
+    <p class="direct-only">The real firmware on emulated hardware, compiled to WebAssembly and running in your browser.</p>
 </header>
 
 <main>
@@ -92,16 +94,23 @@
         </div>
 
         <details>
-            <summary>VM log</summary>
+            <summary>Log</summary>
             <pre id="log"></pre>
         </details>
     </section>
 </main>
 <footer>
-    Runs <a href="https://github.com/tothambrus11/smart-thermostat">the thermostat's Rust code</a>
-    (<code>crates/sim</code>) in Linux under QEMU compiled to WebAssembly, from
-    <a href="https://github.com/tothambrus11/yukibana-cloud">Yukibana</a>.
-    QEMU and Linux are GPL-2.0: <a href="vm/LICENSE-qemu.txt">QEMU</a>, <a href="vm/LICENSE-linux.txt">Linux</a>, <a href="vm/LICENSE-qboot.txt">qboot</a>.
+    <p class="vm-only">
+        Runs <a href="https://github.com/tothambrus11/smart-thermostat">the thermostat's Rust code</a>
+        (<code>crates/sim</code>) in Linux under QEMU compiled to WebAssembly, from
+        <a href="https://github.com/tothambrus11/yukibana-cloud">Yukibana</a>.
+        QEMU and Linux are GPL-2.0: <a href="vm/LICENSE-qemu.txt">QEMU</a>, <a href="vm/LICENSE-linux.txt">Linux</a>, <a href="vm/LICENSE-qboot.txt">qboot</a>.
+    </p>
+    <p class="direct-only">
+        Runs <a href="https://github.com/tothambrus11/smart-thermostat">the thermostat's Rust code</a>
+        (<code>crates/sim</code>, built for the page by <code>crates/wasm</code>): the firmware, its drivers
+        and the emulated chips, buttons and room, compiled to WebAssembly.
+    </p>
 </footer>
 </body>
 </html>

@@ -67,3 +67,10 @@ dependencies = [
  "thermo-firmware",
  "thermo-gfx",
 ]
+
+[[package]]
+name = "thermo-wasm"
+version = "2.0.0"
+dependencies = [
+ "thermo-sim",
+]

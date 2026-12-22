@@ -1,0 +1,17 @@
+[package]
+name = "thermo-wasm"
+description = "The simulator compiled to WebAssembly for a web page: no VM, no threads, no JavaScript glue library"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+thermo-sim.workspace = true
+
+[lints]
+workspace = true

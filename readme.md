@@ -101,6 +101,7 @@ keeps the time without NTP.
 | [`firmware/esp8266`](firmware/esp8266) | the Wemos D1 mini board: startup, pins, clock, watchdog, flash |
 | [`crates/emulator`](crates/emulator) | the board in software: I2C at the bit level, chip models, buttons with contact bounce, flash with power cuts, a heated room |
 | [`crates/sim`](crates/sim) | the emulator in real time with a line protocol, for the browser |
+| [`crates/wasm`](crates/wasm) | the simulator as a WebAssembly module the page runs directly |
 | [`web`](web) | the browser emulator page and its end-to-end tests |
 
 `tools/fontgen.py` and `tools/icongen.py` generate the fonts and icons.
@@ -126,7 +127,12 @@ scripts/build-web.sh
 node scripts/serve.mjs dist/web
 ```
 
-and open http://127.0.0.1:8080/. Its end-to-end tests (`npm test` rebuilds the page first):
+and open http://127.0.0.1:8080/. The page runs the simulator in Linux under
+QEMU when it can make itself cross-origin isolated (with the headers above, or
+its service worker on GitHub Pages). Elsewhere, such as in a sandboxed frame,
+or with `#direct` at the end of the address, it runs the same Rust code
+compiled straight to WebAssembly (`crates/wasm`, 240 KB instead of the VM's
+20 MB). Its end-to-end tests (`npm test` rebuilds the page first):
 
 ```bash
 cd web && npm ci && npx playwright install chromium && npm test

@@ -20,6 +20,7 @@ thermo-app = { path = "crates/app" }
 thermo-drivers = { path = "crates/drivers" }
 thermo-firmware = { path = "crates/firmware" }
 thermo-emulator = { path = "crates/emulator" }
+thermo-sim = { path = "crates/sim" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
