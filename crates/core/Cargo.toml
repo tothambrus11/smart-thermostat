@@ -1,0 +1,13 @@
+[package]
+name = "thermo-core"
+description = "Thermostat domain logic: calendar time, schedule, night mode, regulation, settings and persistence"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

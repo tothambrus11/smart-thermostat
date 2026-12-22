@@ -1,0 +1,4 @@
+# The Espressif fork of Rust, which has the xtensa-esp8266-none-elf target.
+# scripts/install-esp-toolchain.sh installs it as the "esp" toolchain.
+[toolchain]
+channel = "esp"

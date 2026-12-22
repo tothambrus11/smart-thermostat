@@ -1,0 +1,15 @@
+[build]
+target = "xtensa-esp8266-none-elf"
+
+[target.xtensa-esp8266-none-elf]
+linker = "xtensa-lx106-elf-gcc"
+rustflags = [
+    "-C", "link-arg=-nostdlib",
+    "-C", "link-arg=-nostartfiles",
+    "-C", "link-arg=-Wl,-Tlink.x",
+    "-C", "link-arg=-Wl,--gc-sections",
+    "-C", "link-arg=-Wl,-Map=thermo-esp8266.map",
+]
+
+[unstable]
+build-std = ["core"]

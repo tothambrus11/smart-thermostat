@@ -1,0 +1,7 @@
+# The Python tools, installed into .venv (docs/setup.md):
+# esptool makes and flashes the ESP8266 images; Pillow renders the fonts for
+# tools/fontgen.py. Pillow is pinned because its wheels bundle FreeType, and
+# FreeType versions rasterize some glyphs differently (2.12 and 2.14 differ by
+# a pixel), which would change crates/gfx/src/fonts.rs.
+esptool==4.8.1
+pillow==13.0.0

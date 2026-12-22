@@ -1,0 +1,9 @@
+/target
+/firmware/esp8266/target
+/dist
+/.cache
+node_modules/
+/web/test-results
+*.swp
+/firmware/esp8266/*.map
+/.venv/

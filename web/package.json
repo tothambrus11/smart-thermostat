@@ -1,0 +1,13 @@
+{
+    "name": "thermostat-web-emulator",
+    "private": true,
+    "description": "Browser emulator of the thermostat; the end-to-end test drives it in Chromium",
+    "type": "module",
+    "scripts": {
+        "pretest": "../scripts/build-web.sh",
+        "test": "node --test --test-concurrency=1 e2e/*.test.mjs"
+    },
+    "devDependencies": {
+        "playwright": "1.63.0"
+    }
+}

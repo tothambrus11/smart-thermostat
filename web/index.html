@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart thermostat emulator</title>
+<meta name="claude:search" content="An interactive emulator of a smart thermostat: a small OLED screen, a MODE button and a rotary knob that you turn with the mouse wheel or by dragging. The real firmware runs in the browser, so you can set temperatures, edit heating intervals, lock it with a PIN and watch the relay heat a simulated room. Panels let you change the room and outside temperature and inject faults such as an unplugged sensor or a power cut.">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+    <h1>Smart thermostat</h1>
+    <p class="vm-only">The real firmware on emulated hardware, running in Linux under QEMU in your browser.</p>
+    <p class="direct-only">The real firmware on emulated hardware, compiled to WebAssembly and running in your browser.</p>
+</header>
+
+<main>
+    <section class="device-area">
+        <div class="device" id="device">
+            <div class="screen-bezel">
+                <canvas id="oled" width="512" height="256" aria-label="Thermostat display" role="img"></canvas>
+                <div class="overlay" id="overlay">
+                    <div class="overlay-text" id="overlay-text">Loading…</div>
+                    <progress id="progress" max="1" value="0"></progress>
+                </div>
+            </div>
+            <div class="controls">
+                <div class="control">
+                    <button class="mode-button" id="mode" aria-label="MODE button" title="MODE (key M or Esc)"></button>
+                    <span class="label">MODE</span>
+                </div>
+                <div class="heat" id="heat" title="Relay">
+                    <span class="led" id="relay-led"></span>
+                    <span class="label">HEAT</span>
+                </div>
+                <div class="control">
+                    <div class="knob" id="knob" title="Turn: wheel, drag or ←/→. Press: click the centre or Enter">
+                        <div class="knob-ring" id="knob-ring"></div>
+                        <button class="knob-cap" id="select" aria-label="Knob push button"></button>
+                    </div>
+                    <span class="label">
+                        <button class="turn" id="ccw" aria-label="Turn left">⟲</button>
+                        PUSH
+                        <button class="turn" id="cw" aria-label="Turn right">⟳</button>
+                    </span>
+                </div>
+            </div>
+        </div>
+        <p class="help">
+            Turn the knob with the mouse wheel, by dragging its edge, with the ⟲ ⟳ buttons or with ← and →.
+            Press it by clicking its centre or with Enter. MODE is M or Esc. Hold a button to long-press it.
+        </p>
+    </section>
+
+    <section class="panel">
+        <h2>Room</h2>
+        <dl class="readout">
+            <dt>Time</dt><dd id="r-time">–</dd>
+            <dt>Room</dt><dd id="r-room">–</dd>
+            <dt>Target</dt><dd id="r-target">–</dd>
+            <dt>Radiator</dt><dd id="r-radiator">–</dd>
+            <dt>Relay</dt><dd id="r-relay">–</dd>
+            <dt>Sensor</dt><dd id="r-sensor">–</dd>
+            <dt>Clock</dt><dd id="r-clock">–</dd>
+            <dt>Saves</dt><dd id="r-saves">–</dd>
+        </dl>
+        <label>Set room temperature <output id="room-out">20.0 °C</output>
+            <input type="range" id="room" min="5" max="30" step="0.5" value="20"></label>
+        <label>Outside temperature <output id="outside-out">5.0 °C</output>
+            <input type="range" id="outside" min="-15" max="25" step="1" value="5"></label>
+        <fieldset class="speed">
+            <legend>Simulation speed</legend>
+            <label><input type="radio" name="speed" value="1" checked> 1×</label>
+            <label><input type="radio" name="speed" value="5"> 5×</label>
+            <label><input type="radio" name="speed" value="10"> 10×</label>
+        </fieldset>
+
+        <h2>Faults</h2>
+        <label>Thermometer
+            <select id="sensor">
+                <option value="ok">working</option>
+                <option value="disconnected">unplugged</option>
+                <option value="badcrc">corrupt data</option>
+                <option value="stuck">stuck (no answer)</option>
+            </select></label>
+        <label><input type="checkbox" id="clock-off"> Clock chip unplugged</label>
+        <label><input type="checkbox" id="display-off"> Display unplugged</label>
+        <label><input type="checkbox" id="flash-off"> Flash broken (saving fails)</label>
+        <div class="buttons">
+            <button id="clock-lose">Remove clock battery</button>
+            <button id="power">Power cut (3 s)</button>
+            <button id="restart">Restart emulator</button>
+        </div>
+
+        <details>
+            <summary>Log</summary>
+            <pre id="log"></pre>
+        </details>
+    </section>
+</main>
+<footer>
+    <p class="vm-only">
+        Runs <a href="https://github.com/tothambrus11/smart-thermostat">the thermostat's Rust code</a>
+        (<code>crates/sim</code>) in Linux under QEMU compiled to WebAssembly, from
+        <a href="https://github.com/tothambrus11/yukibana-cloud">Yukibana</a>.
+        QEMU and Linux are GPL-2.0: <a href="vm/LICENSE-qemu.txt">QEMU</a>, <a href="vm/LICENSE-linux.txt">Linux</a>, <a href="vm/LICENSE-qboot.txt">qboot</a>.
+    </p>
+    <p class="direct-only">
+        Runs <a href="https://github.com/tothambrus11/smart-thermostat">the thermostat's Rust code</a>
+        (<code>crates/sim</code>, built for the page by <code>crates/wasm</code>): the firmware, its drivers
+        and the emulated chips, buttons and room, compiled to WebAssembly.
+    </p>
+</footer>
+</body>
+</html>

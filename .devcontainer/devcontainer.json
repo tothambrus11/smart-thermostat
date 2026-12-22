@@ -1,0 +1,27 @@
+// A development container with everything the project builds and tests with:
+// Rust with the targets rust-toolchain.toml names, Node 22 and Chromium for the
+// browser tests, esptool and Pillow, and (on x86_64) the ESP8266 toolchain.
+// Open the folder in VS Code with the Dev Containers extension, or in a
+// GitHub Codespace. docs/setup.md says more.
+{
+    "name": "Smart thermostat",
+    "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+    "features": {
+        "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+    },
+    "postCreateCommand": "bash .devcontainer/setup.sh",
+    "remoteEnv": {
+        // The Python tools (esptool, Pillow) and the ESP8266 linker.
+        "PATH": "${containerWorkspaceFolder}/.venv/bin:${containerEnv:PATH}:/home/vscode/.local/esp/xtensa-lx106-elf/bin"
+    },
+    // node scripts/serve.mjs dist/web
+    "forwardPorts": [8080],
+    "portsAttributes": {
+        "8080": { "label": "Browser emulator" }
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": ["rust-lang.rust-analyzer", "tamasfe.even-better-toml"]
+        }
+    }
+}
